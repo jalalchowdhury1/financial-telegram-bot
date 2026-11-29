@@ -224,6 +224,10 @@ describe('vixDay (What moved strip)', () => {
         expect(vixDay(lag, { value: 19, date: '2026-11-24' })).toBeNull();
         expect(vixDay(lag, { value: 19, date: '2026-11-20' })).toMatchObject({ value: 19, prev: 15, prevDate: '2026-11-19' });
     });
+    test('a holiday-dated row (Cboe Global Trading Hours on Thanksgiving) is not "the last close" (red team 29 Nov)', () => {
+        const thx = ser([['2026-11-24', 26.36], ['2026-11-25', 28.29], ['2026-11-26', 26.8], ['2026-11-27', 23.81]]);
+        expect(vixDay(thx, null)).toMatchObject({ value: 23.81, asOf: '2026-11-27', prev: 28.29, prevDate: '2026-11-25' });
+    });
     test('σ from the series once it has 20 moves; null with nothing to compare', () => {
         const long = ser(Array.from({ length: 30 }, (_, i) => [`2026-08-${String(i + 1).padStart(2, '0')}`, i % 2 ? 22 : 20]));
         expect(vixDay(long, null).sigma).toBeCloseTo(9.54, 1);

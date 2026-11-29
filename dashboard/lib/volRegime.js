@@ -16,7 +16,7 @@
  */
 import { defaultKv } from './factorStore';
 import { sigmaOf, SIGMA_WINDOW } from './whatMoved';
-import { latestCompletedSessionDate, etWallToMs } from './marketClock';
+import { latestCompletedSessionDate, etWallToMs, sessionOf } from './marketClock';
 
 export const CURVE_TENORS = [
     { tenor: '9D', index: 'VIX9D' },
@@ -125,7 +125,7 @@ export function vixDay(series, live) {
     const cur = liveNewer(live, last)
         ? { value: live.value, asOf: live.date, live: true }
         : { value: last.value, asOf: last.date, live: false };
-    const prior = s.filter((p) => p.date < cur.asOf);
+    const prior = s.filter((p) => p.date < cur.asOf && sessionOf(p.date)); // Cboe dates GTH rows on holidays too (26 Nov 2026)
     const prev = prior[prior.length - 1];
     if (!prev || prev.date < latestCompletedSessionDate(etWallToMs(cur.asOf, 0))) return null; // = the session before cur
     return {
