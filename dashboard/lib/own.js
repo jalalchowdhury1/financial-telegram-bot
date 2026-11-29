@@ -47,8 +47,43 @@ function holds(h) {
     return sum >= 95 && sum <= 105 ? out : null;
 }
 
+const arr = (a, lo, hi, ok) => Array.isArray(a) && a.length >= lo && a.length <= hi && a.every(ok);
+const rises = (ds) => ds.every((d, i) => isRealDate(d) && (!i || d > ds[i - 1]));
+const inR = (lo, hi) => (x) => Number.isFinite(x) && x >= lo && x <= hi;
+const neg = (x) => pts(x) && x < 0;
+const side = (o) => (o && (o.last === null || isRealDate(o.last)) && Number.isInteger(o.year) && o.year >= 0 && o.year <= 252 ? { last: o.last, year: o.year } : null);
+
 /**
- * What /api/own relays, rebuilt from the allow-list (v, made, asof, holds[kind,pct], near{gap,side}, alarms[id,name,state,note], race{start,day,rows[id,name,vs,fall]}),
+ * The pop-ups' charts (contract "## charts"): each part rebuilt alone, null when it fails; a bad cal drops every part counted on it.
+ * Kinds, points and percent only; the slide / fall lines are the watch's own tripwires, never one of Main's rules.
+ */
+function charts(c, asof, race) {
+    if (!c || typeof c !== 'object' || Array.isArray(c)) return null;
+    const cal = arr(c.cal, 2, 120, isDate) && rises(c.cal) && c.cal[c.cal.length - 1] === asof ? [...c.cal] : null;
+    const n = cal ? cal.length : -1, per = (a, ok) => arr(a, n, n, ok), { holds: h, rules: r, near: g, on: o, slide: s, fall: f, book: b, race: x } = c;
+    const k = h && arr(h.kinds, 1, 6, (v) => KINDS.includes(v)) && once(h.kinds) ? h.kinds.length : 0;
+    const row = (p) => arr(p, k, k, (v) => Number.isInteger(v) && v >= 0 && v <= 100) && inR(95, 105)(p.reduce((t, v) => t + v, 0));
+    const ids = race ? race.rows.map((y) => y.id) : [];
+    const lead = race && x?.lead && typeof x.lead === 'object' && Object.keys(x.lead).length === ids.length && arr(x.days, 1, 260, isDate) && rises(x.days)
+        && ids.every((id) => arr(x.lead[id], x.days.length, x.days.length, pts));
+    return {
+        cal,
+        live: isRealDate(c.live) ? c.live : null,
+        holds: k && per(h.pct, row) ? { kinds: [...h.kinds], pct: h.pct.map((p) => [...p]) } : null,
+        rules: r && arr(r.dip, 1, 6, inR(0, 100)) && arr(r.hot, 1, 12, inR(0, 100)) && [r.dip, r.hot].every((a) => a.every((v, i) => !i || v >= a[i - 1])) ? { dip: [...r.dip], hot: [...r.hot] } : null,
+        near: g && per(g.gap, (v) => v === null || inR(0, 100)(v)) && typeof g.side === 'string' && g.side.length === n && /^[dh-]*$/.test(g.side)
+            && g.gap.every((v, i) => (v === null) === (g.side[i] === '-')) ? { gap: [...g.gap], side: g.side } : null,
+        on: o && side(o.dip) && side(o.hot) ? { dip: side(o.dip), hot: side(o.hot) } : null,
+        dips: arr(c.dips, 1, 40, (d) => Array.isArray(d) && pts(d[1])) && rises(c.dips.map((d) => d[0])) ? c.dips.map((d) => [d[0], d[1]]) : null,
+        slide: s && per(s.r6, (v) => v === null || pts(v)) && neg(s.line) && neg(s.line12) && (s.r12 === null || pts(s.r12)) ? { r6: [...s.r6], line: s.line, r12: s.r12, line12: s.line12 } : null,
+        fall: f && per(f.main, inR(-100, 0)) && neg(f.line) ? { main: [...f.main], line: f.line } : null,
+        book: b && per(b.vs, pts) ? { vs: [...b.vs] } : null,
+        race: lead && isRealDate(x.check) ? { days: [...x.days], lead: Object.fromEntries(ids.map((id) => [id, [...x.lead[id]]])), check: x.check } : null,
+    };
+}
+
+/**
+ * What /api/own relays, rebuilt from the allow-list (v, made, asof, holds[kind,pct], near{gap,side}, alarms[id,name,state,note], race{start,day,rows[id,name,vs,fall]}, charts),
  * or null when the feed is not one the card can trust. A race, holds or near that fails its checks is dropped alone (null); the feed fails on
  * anything the job cannot write: not exactly the four alarms, a name or note off the list, a race runner off the list or twice, a holds kind
  * twice, or an asof that is no calendar date or after the day it was made.
@@ -61,7 +96,8 @@ export function publicOwn(s, now = Date.now()) {
     if (Array.isArray(s.holds) && !once(s.holds.map((x) => x?.kind))) return null;
     const rows = Array.isArray(s.race?.rows) ? s.race.rows : [];
     if (!once(rows.map((x) => x?.id)) || rows.some((x) => RUNNERS[x?.id] !== x?.name)) return null;
-    return { v: 1, made: s.made, asof: s.asof, holds: holds(s.holds), near: near(s.near), alarms, race: race(s.race) };
+    const r = race(s.race);
+    return { v: 1, made: s.made, asof: s.asof, holds: holds(s.holds), near: near(s.near), alarms, race: r, charts: charts(s.charts, s.asof, r) };
 }
 
 export const validateOwn = (s, now = Date.now()) => publicOwn(s, now) !== null;

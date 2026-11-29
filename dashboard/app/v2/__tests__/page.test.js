@@ -6,6 +6,7 @@
 import { render, screen, fireEvent, waitFor, act, within } from '@testing-library/react';
 import DashboardV2 from '../page';
 import TodayCard from '../../../components/TodayCard';
+import chartsFeed from '../../../lib/__tests__/own.charts.fixture.json';
 import { writeSnap } from '../../../lib/snapshot';
 import { plusMonthsIso } from '../../../lib/signalStudy';
 
@@ -649,6 +650,67 @@ describe('the top line', () => {
             const d = await screen.findByRole('dialog');
             expect(d.textContent).toContain('Main above 60 and below 80');
             expect(d.textContent).toContain('Out of the fine zone today.');
+        });
+        describe('with the charts block (made-up numbers)', () => {
+            const feed = { ...chartsFeed, made: new Date().toISOString() };
+            const open = async (cell, f = feed) => {
+                mockRoutes({ '/api/own': ok(f) });
+                render(<TodayCard sig={{ split: { main: 71, other: 'Opposite 3', target: 70, band: 10, asOf: '2026-11-27', out: false, history: [['2026-11-25', 70.2], ['2026-11-26', 71.5], ['2026-11-27', 71]], logFrom: '2026-11-26' }, centred: { off: 0 } }} tick={1} />);
+                await waitFor(() => expect(card().querySelector('.is-race').textContent).not.toContain('…'));
+                fireEvent.click(card().querySelector(`.is-${cell}`));
+                return screen.findByRole('dialog');
+            };
+            const rows = (d) => [...d.querySelectorAll('.v2-sh-row')].map((r) => r.textContent);
+            it('Nearest: every rule on a ruler, the nearest line with its readout, and the stat rows; NUTS is a link', async () => {
+                const d = await open('near');
+                expect(d.querySelector('.v2-tcc-rules').getAttribute('aria-label')).toMatch(/^Main's top rules, points from firing: dip /);
+                expect(d.querySelector('.v2-tcc-read').textContent).toBe('Nov 27 · 1.7 pts · hot side');
+                expect(rows(d)).toEqual(expect.arrayContaining(['Last dip dayAug 5', 'Last hot dayOct 27', 'On, last yeardip 4 · hot 11 days']));
+                expect(within(d).getByRole('link', { name: 'NUTS' }).getAttribute('href')).toBe('https://nuts-sooty.vercel.app');
+            });
+            it('Holds: today\'s mix, one lane per kind, since / per kind / switches', async () => {
+                const d = await open('holds');
+                expect(d.querySelector('.v2-tcc-mix').getAttribute('aria-label')).toBe('Today: Bonds 50%, Cash 50%');
+                expect([...d.querySelectorAll('.v2-tcc-lanenames span')].map((x) => x.textContent)).toEqual(['Stocks 3x', 'Bonds', 'Cash']);
+                expect(rows(d)[0]).toMatch(/^This mix since[A-Z][a-z]{2} \d+ · \d+ closes$/);
+                expect(rows(d).at(-1)).toMatch(/^Switches\d+$/);
+            });
+            it('Split: the fine-zone ruler and the history chart above the rows', async () => {
+                const d = await open('split');
+                expect(d.querySelector('.v2-tcc-zone').getAttribute('aria-label')).toBe('Main 71%: inside the fine zone, 60 to 80%');
+                expect(d.querySelector('.v2-sh svg')).not.toBeNull();
+                expect(d.textContent).toContain('Inside the fine zone.');
+            });
+            it('Alarms: a chart under each read alarm, the dip stats, the live-day legend; a tap says what trips it', async () => {
+                const d = await open('alarms');
+                expect(d.querySelectorAll('.v2-tcc-plot')).toHaveLength(4);
+                expect(rows(d)).toEqual(expect.arrayContaining(['Won' + `${feed.charts.dips.filter((x) => x[1] > 0).length} of 40`, 'Last dip dayJul 28']));
+                expect(d.textContent).toContain('Dashed = before the ballast went live · not counted');
+                expect(d.querySelector('.v2-tcc-why')).toBeNull();
+                fireEvent.click(within(d).getByRole('button', { name: /Ballast slide/ }));
+                expect(d.querySelector('.v2-tcc-why').textContent).toBe('Trips when the ballast is down 25%+ in 6 months or 33%+ in 12.');
+            });
+            it('Alarms: a tripped alarm starts open in amber; an unread one is its row only', async () => {
+                const f = { ...feed, alarms: feed.alarms.map((a) => ({ ...a, state: { ballast1: 'tripped', ballast3: 'unread' }[a.id] || a.state, note: a.id === 'ballast3' ? 'old ballast behind' : a.note })) };
+                const d = await open('alarms', f);
+                expect(d.querySelectorAll('.v2-tcc-plot')).toHaveLength(3);
+                expect(d.querySelector('.v2-tcc-plot').classList.contains('is-warn')).toBe(true);
+                expect(d.querySelector('.v2-tcc-why').textContent).toMatch(/^Trips when/);
+            });
+            it('Race: progress to the check, a spark per runner, and a tap says what the runner is', async () => {
+                const d = await open('race');
+                expect(d.querySelector('.v2-tcc-prog').textContent).toBe('Day 0Check Jan 22');
+                expect(d.querySelectorAll('.v2-tcc-race svg')).toHaveLength(4);
+                fireEvent.click(within(d).getByRole('button', { name: /^Faster dip/ }));
+                expect(d.querySelector('.v2-tcc-why').textContent).toBe('Main with a quicker dip rule.');
+                expect(d.textContent).toContain('A watch, not evidence. Quarterly check.');
+            });
+            it('a single race day: rows with an empty hairline and one line', async () => {
+                const one = { ...feed, race: { ...feed.race, start: '2026-11-27', day: 0 }, charts: { ...feed.charts, race: { ...feed.charts.race, days: ['2026-11-27'], lead: { r1: [0], r2: [0], r3: [0], r4: [0] } } } };
+                const d = await open('race', one);
+                expect(d.querySelectorAll('.v2-tcc-race path')).toHaveLength(0);
+                expect(d.textContent).toContain('First point after the next close.');
+            });
         });
         it('a sheet closed after its verdict part went away gives focus to the cell', async () => {
             const tripped = { ...ownFeed, alarms: ownFeed.alarms.map((a) => (a.id === 'ballast2' ? { ...a, state: 'tripped', note: '2 of 2 strikes' } : a)) };

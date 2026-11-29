@@ -1563,3 +1563,94 @@ body:has(.v2) { background: #0b0c0e; }
   .v2-tc .v2-tc-v, .v2-tc .v2-tc-cell, .v2-tc-links a { line-height: 32px; }   /* a 32 px tap height, one line each */
   .v2-tc-verdict { row-gap: 0; }
 }
+
+/* ---------- Today card pop-up charts (28 Nov 2026, components/TodayCharts.js): grey hairlines, one lit mark, amber = wants a look ---------- */
+.v2-tcc-cap { margin: 16px 0 4px; font-size: 11px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.v2-tcc-read { font-size: 11.5px; color: var(--ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; height: 16px; }
+.v2-tcc-plot { margin: 4px 0 6px; }
+.v2-tcc-box { position: relative; touch-action: pan-y; cursor: crosshair; }
+.v2-tcc-box svg { display: block; width: 100%; overflow: visible; }
+.v2-tcc-line { fill: none; stroke: var(--ink-2); stroke-width: 1.6; stroke-linejoin: round; }
+.v2-tcc-line.is-guess { stroke: var(--ink-3); stroke-dasharray: 3 3; opacity: .7; }
+.v2-tcc-plot.is-warn .v2-tcc-line:not(.is-guess) { stroke: var(--warn); }
+.v2-tcc-rule { stroke: var(--line-2); stroke-width: 1; }
+.v2-tcc-rule.is-dash { stroke: var(--ink-3); stroke-dasharray: 2 3; }
+.v2-tcc-live { stroke: var(--line-2); stroke-width: 1; }
+.v2-tcc-tick { stroke: var(--warn); stroke-width: 1.5; }
+.v2-tcc-bar.is-up { fill: var(--up); opacity: .5; }
+.v2-tcc-bar.is-down { fill: var(--down); opacity: .5; }
+.v2-tcc-bar.is-on { opacity: 1; }
+.v2-tcc-tag { position: absolute; left: 0; transform: translateY(-115%); padding: 0 4px 0 0; background: var(--surface); line-height: 12px; font-size: 10px; color: var(--ink-3); font-variant-numeric: tabular-nums; white-space: nowrap; pointer-events: none; }
+.v2-tcc-marks { position: relative; height: 13px; font-size: 10px; line-height: 13px; color: var(--ink-3); white-space: nowrap; }
+.v2-tcc-marks span { position: absolute; left: 0; }
+.v2-tcc-marks .is-live { transform: translateX(4px); }
+.v2-tcc-marks .is-live.is-left { transform: translateX(calc(-100% - 4px)); }
+.v2-tcc-dot { position: absolute; width: 7px; height: 7px; margin: -3.5px 0 0 -3.5px; border-radius: 999px; background: var(--ink); box-shadow: 0 0 0 3px rgb(255 255 255 / .12); pointer-events: none; }
+.v2-tcc-plot.is-warn .v2-tcc-dot { background: var(--warn); }
+.v2-tcc-xs { display: flex; justify-content: space-between; margin-top: 3px; font-size: 10px; color: var(--ink-3); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.v2-tcc-why { margin: 4px 0 0; font-size: 11px; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.v2-tcc-why + .v2-tcc-why { margin-top: 2px; }
+.v2-tc-sheet button.v2-tcc-btn { width: 100%; box-sizing: border-box; background: none; border: 0; border-bottom: 1px solid var(--line); font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.v2-tc-sheet button.v2-tcc-btn:hover > span:first-child { color: var(--ink); }
+.v2-tcc-alarm + .v2-tcc-alarm { margin-top: 10px; }
+.v2-tcc-alarm .v2-sh-row + .v2-sh-row, .v2-tcc-alarm .v2-tcc-plot + .v2-sh-row { margin-top: 0; }
+.v2-tcc-pips { display: inline-flex; gap: 3px; margin-left: 8px; vertical-align: middle; }
+.v2-tcc-pips i { width: 6px; height: 6px; border-radius: 999px; box-shadow: inset 0 0 0 1px var(--ink-3); }
+.v2-tcc-pips i.is-on { background: var(--ink-2); box-shadow: none; }
+.v2-tcc-alarm.is-tripped .v2-tcc-pips i.is-on { background: var(--warn); }
+/* every rule on one ruler */
+.v2-tcc-rules { font-size: 10.5px; color: var(--ink-3); white-space: nowrap; }
+.v2-tcc-lane { display: grid; grid-template-columns: 34px 1fr; align-items: center; height: 22px; }
+.v2-tcc-lane > div { position: relative; height: 100%; margin-right: 14px; border-left: 1px solid var(--ink-3); background: linear-gradient(var(--line-2), var(--line-2)) 0 50% / 100% 1px no-repeat; }
+.v2-tcc-lane i { position: absolute; top: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 999px; background: var(--ink-3); }
+.v2-tcc-lane i.is-lit { width: 8px; height: 8px; margin: -4px 0 0 -4px; background: var(--ink); }
+.v2-tcc-lane i.is-on { background: var(--warn); }
+.v2-tcc-lane b { position: absolute; bottom: calc(50% + 5px); line-height: 1; transform: translateX(-50%); font-weight: 500; color: var(--ink); font-variant-numeric: tabular-nums; }
+.v2-tcc-lane b.is-on { color: var(--warn); }
+.v2-tcc-lane.is-axis { height: 14px; }
+.v2-tcc-lane.is-axis > div { border-left-color: transparent; background: none; }
+.v2-tcc-lane em { position: absolute; left: 0; font-style: normal; transform: translateX(-50%); font-variant-numeric: tabular-nums; }
+.v2-tcc-lane em:first-child { transform: translateX(-2px); }
+.v2-tcc-lane em:last-child { transform: translateX(-100%); }
+/* holds: today's mix, then one lane per kind */
+.v2-tcc-mix { margin: 2px 0 6px; }
+.v2-tcc-mixtags { display: flex; gap: 2px; font-size: 11px; color: var(--ink-2); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.v2-tcc-mixtags span { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.v2-tcc-mixbar { display: flex; gap: 2px; margin-top: 4px; }
+.v2-tcc-mixbar i { flex: 1 1 0; height: 6px; border-radius: 2px; background: var(--ink-3); opacity: .6; }
+.v2-tcc-mixbar i.is-lit { background: var(--ink); opacity: .85; }
+.v2-tcc-lanes { display: grid; grid-template-columns: 68px 1fr; gap: 8px; margin-top: 4px; }
+.v2-tcc-lanenames span { display: block; height: 14px; line-height: 14px; font-size: 10.5px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.v2-tcc-lanenames span.is-lit { color: var(--ink); }
+.v2-tcc-lanes g rect { fill: var(--ink-3); }
+.v2-tcc-lanes g.is-lit rect { fill: var(--ink); }
+.v2-tcc-lanes g rect.v2-tcc-lanebg { fill: var(--line-2); }
+.v2-tcc-cursor { position: absolute; top: -2px; bottom: -2px; width: 1px; background: var(--ink-2); opacity: .5; pointer-events: none; }
+.v2-tcc-xs.is-lanes { margin: 3px 0 8px 76px; }
+/* split: the fine zone on 0..100 */
+.v2-tcc-zone { margin: 0 0 4px; padding-top: 16px; font-size: 10.5px; color: var(--ink-3); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.v2-tcc-zonebar { position: relative; height: 8px; border-radius: 999px; background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line); }
+.v2-tcc-band { position: absolute; top: 0; bottom: 0; background: var(--ink); opacity: .12; }
+.v2-tcc-zonebar i { position: absolute; top: -3px; width: 2px; height: 14px; margin-left: -1px; border-radius: 1px; background: var(--ink); }
+.v2-tcc-zonebar b { position: absolute; bottom: 12px; transform: translateX(-50%); font-weight: 500; color: var(--ink); }
+.v2-tcc-zonebar .is-warn { color: var(--warn); } .v2-tcc-zonebar i.is-warn { background: var(--warn); }
+.v2-tcc-zonexs { position: relative; height: 14px; margin-top: 3px; }
+.v2-tcc-zonexs em { position: absolute; left: 0; font-style: normal; transform: translateX(-50%); }
+.v2-tcc-zonexs em:first-child { transform: none; } .v2-tcc-zonexs em:last-child { transform: translateX(-100%); }
+/* race */
+.v2-tcc-prog { margin: 0 0 12px; }
+.v2-tcc-progbar { height: 4px; border-radius: 999px; background: var(--line-2); overflow: hidden; }
+.v2-tcc-progbar i { display: block; height: 100%; background: var(--ink-2); }
+.v2-tcc-race { display: grid; grid-template-columns: 100px minmax(40px, 1fr) 70px 38px; gap: 8px; align-items: center; padding: 5px 0; font-size: 11.5px; color: var(--ink-2); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.v2-tcc-race.is-head { color: var(--ink-3); border-bottom: 1px solid var(--line); }
+.v2-tcc-race > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.v2-tcc-race > span:nth-child(n+3) { text-align: right; }
+.v2-tcc-race svg { display: block; width: 100%; height: 20px; overflow: visible; }
+.v2-tcc-race .v2-tcc-line { stroke-width: 1.5; }
+.v2-tcc-div { display: flex; align-items: center; gap: 6px; }
+.v2-tcc-div em { position: relative; flex: 1; height: 8px; background: linear-gradient(var(--line-2), var(--line-2)) 50% 0 / 1px 100% no-repeat; }
+.v2-tcc-div i { position: absolute; top: 2px; bottom: 2px; border-radius: 1px; opacity: .7; }
+.v2-tcc-div i.is-up { background: var(--up); } .v2-tcc-div i.is-down { background: var(--down); }
+.v2-tcc-div b { flex: none; min-width: 34px; font-weight: 500; color: var(--ink); text-align: right; }
+.v2-tc-sheet .v2-aa-foot a { color: var(--ink-2); text-decoration: underline; text-decoration-color: var(--line-2); text-underline-offset: 2px; }
+.v2-tc-sheet .v2-aa-foot a:hover { color: var(--ink); }

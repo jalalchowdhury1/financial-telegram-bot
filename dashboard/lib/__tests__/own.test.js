@@ -9,20 +9,22 @@ import { publicOwn, validateOwn } from '../own';
 import { ownItem, ownStale } from '../servedFreshness';
 import { saveLastGood } from '../store';
 import { todayVerdict, ownRead, nearText, holdsText } from '../../components/TodayCard';
+import { strikes, holdStats, closest, dipStats, liveFrom } from '../../components/TodayCharts';
 import { GET } from '../../app/api/own/route';
 import { CDN_POLICY, cacheHeaders, DEGRADED_MAX_AGE } from '../cdn';
 import fixture from './own.fixture.json';
+import withCharts from './own.charts.fixture.json';
 
 const NOW = Date.parse('2026-11-28T12:00:00Z');
 
 describe('publicOwn: the allow-list', () => {
-    it('keeps the contract fixture as is', () => expect(publicOwn(fixture, NOW)).toEqual(fixture));
+    it('keeps the contract fixture as is (no charts block: charts null)', () => expect(publicOwn(fixture, NOW)).toEqual({ ...fixture, charts: null }));
     it('drops every field it does not know, at every level', () => {
         const junk = { ...fixture, sid: 'ABCDEF123', dollars: 123456, conditions: ['AAA RSI(10) < 30'],
             alarms: fixture.alarms.map((a) => ({ ...a, threshold: 30, ticker: 'AAA' })),
             race: { ...fixture.race, symphony: 'xyz', rows: fixture.race.rows.map((r) => ({ ...r, sid: 'abc', usd: 99 })) } };
         const out = publicOwn(junk, NOW);
-        expect(out).toEqual(fixture);
+        expect(out).toEqual({ ...fixture, charts: null });
         expect(JSON.stringify(out)).not.toMatch(/"sid"|dollars|conditions|threshold|ticker|symphony|usd|AAA|ABCDEF/);
     });
     it.each([
@@ -117,6 +119,106 @@ describe('publicOwn: the allow-list', () => {
             expect(out.race).toBeNull();
             expect(out.alarms).toHaveLength(4);
         }
+    });
+});
+
+describe('publicOwn: the optional charts block (each part checked and dropped alone)', () => {
+    const C = withCharts.charts, N = C.cal.length;
+    const PARTS = ['cal', 'live', 'holds', 'rules', 'near', 'on', 'dips', 'slide', 'fall', 'book', 'race'];
+    const out = (charts, extra = {}) => publicOwn({ ...withCharts, ...extra, charts }, NOW);
+    const set = (k, v) => out({ ...C, [k]: v });
+    const kept = (o) => PARTS.filter((k) => o.charts?.[k]);
+    it('a good block passes whole, rebuilt from the allow-list (junk dropped at every level)', () => {
+        expect(out(C).charts).toEqual(C);
+        const junk = out({ ...C, sid: 'ABC', holds: { ...C.holds, tickers: ['AAA'] }, slide: { ...C.slide, fund: 'AAA' }, race: { ...C.race, sid: 'x' } });
+        expect(junk.charts).toEqual(C);
+        expect(JSON.stringify(junk)).not.toMatch(/"sid"|tickers|"fund"|AAA/);
+    });
+    it('missing or not an object → charts null, the feed reads', () => {
+        for (const c of [undefined, null, 'x', 3, []]) { const o = out(c); expect(o.charts).toBeNull(); expect(o.alarms).toHaveLength(4); }
+    });
+    it.each([
+        ['one day', C.cal.slice(-1)], ['121 days', ['2026-06-01', ...C.cal]], ['a day that is no date', [...C.cal.slice(0, -2), '2026-02-30', C.cal[N - 1]]],
+        ['days not increasing', [C.cal[1], C.cal[0], ...C.cal.slice(2)]], ['a repeated day', [...C.cal.slice(0, -2), C.cal[N - 3], C.cal[N - 1]]],
+        ['last day not asof', C.cal.slice(0, -1)], ['not an array', 'cal'],
+    ])('a bad cal (%s) drops cal and every part counted on it; the rest survive', (_, cal) => {
+        const o = set('cal', cal);
+        expect(kept(o)).toEqual(['live', 'rules', 'on', 'dips', 'race']);
+        expect(o.alarms).toHaveLength(4);
+        expect(o.race).not.toBeNull();
+    });
+    it('a short history (2 days) passes', () => {
+        const cal = C.cal.slice(-2), cut = (a) => a.slice(-2);
+        const o = out({ ...C, cal, holds: { ...C.holds, pct: cut(C.holds.pct) }, near: { gap: cut(C.near.gap), side: C.near.side.slice(-2) },
+            slide: { ...C.slide, r6: cut(C.slide.r6) }, fall: { ...C.fall, main: cut(C.fall.main) }, book: { vs: cut(C.book.vs) } });
+        expect(kept(o)).toEqual(PARTS);
+    });
+    const bad = {
+        live: ['2026-02-30', 'soon', 20261123, ['2026-11-23']],
+        holds: [{ ...C.holds, kinds: ['stocks', 'gold', 'cash'] }, { ...C.holds, kinds: ['stocks', 'stocks', 'cash'] }, { ...C.holds, kinds: [] },
+            { ...C.holds, pct: C.holds.pct.slice(1) }, { ...C.holds, pct: [[50, 40, 0], ...C.holds.pct.slice(1)] }, { ...C.holds, pct: [[50.5, 49.5, 0], ...C.holds.pct.slice(1)] },
+            { ...C.holds, pct: [[50, 50], ...C.holds.pct.slice(1)] }, { ...C.holds, pct: [[101, 0, 0], ...C.holds.pct.slice(1)] }],
+        rules: [{ ...C.rules, dip: [] }, { ...C.rules, dip: [5, 3] }, { ...C.rules, hot: Array(13).fill(1) }, { ...C.rules, dip: [-1] }, { ...C.rules, hot: [101] }, { ...C.rules, dip: ['1'] }, { dip: C.rules.dip }],
+        near: [{ ...C.near, gap: C.near.gap.slice(1) }, { ...C.near, side: C.near.side.slice(1) }, { ...C.near, gap: [101, ...C.near.gap.slice(1)] },
+            { ...C.near, side: `x${C.near.side.slice(1)}` }, { ...C.near, gap: [null, ...C.near.gap.slice(1)] }, { ...C.near, side: ['h'] }],
+        on: [{ ...C.on, dip: { last: '2026-02-30', year: 4 } }, { ...C.on, hot: { last: null, year: 253 } }, { ...C.on, hot: { last: null, year: 1.5 } }, { dip: C.on.dip }],
+        dips: [[], Array(41).fill(C.dips[0]), [C.dips[1], C.dips[0]], [[C.dips[0][0], 1000]], [['2026-13-01', 1]], [[C.dips[0][0], '4']]],
+        slide: [{ ...C.slide, r6: C.slide.r6.slice(1) }, { ...C.slide, line: 25 }, { ...C.slide, line12: 0 }, { ...C.slide, r12: 'x' }, { ...C.slide, r6: [1000, ...C.slide.r6.slice(1)] }],
+        fall: [{ ...C.fall, main: [1, ...C.fall.main.slice(1)] }, { ...C.fall, main: [-101, ...C.fall.main.slice(1)] }, { ...C.fall, line: 15 }, { ...C.fall, main: C.fall.main.slice(1) }],
+        book: [{ vs: C.book.vs.slice(1) }, { vs: [1000, ...C.book.vs.slice(1)] }, { vs: [null, ...C.book.vs.slice(1)] }],
+        race: [{ ...C.race, days: [] }, { ...C.race, days: [C.race.days[1], C.race.days[0], ...C.race.days.slice(2)] }, { ...C.race, check: 'soon' },
+            { ...C.race, lead: { ...C.race.lead, r5: C.race.lead.r1 } }, { ...C.race, lead: { r1: C.race.lead.r1 } }, { ...C.race, lead: { ...C.race.lead, r2: C.race.lead.r2.slice(1) } }],
+    };
+    it.each(Object.entries(bad))('a bad %s part is dropped alone; every other part and the feed survive', (k, vs) => {
+        for (const v of vs) {
+            const o = set(k, v);
+            expect(kept(o)).toEqual(PARTS.filter((p) => p !== k));
+            expect(o.alarms).toHaveLength(4);
+        }
+    });
+    it('near: a null day passes only with "-" on that day; rules may hold 0 (a rule on)', () => {
+        const gap = [null, ...C.near.gap.slice(1)], side = `-${C.near.side.slice(1)}`;
+        expect(set('near', { gap, side }).charts.near).toEqual({ gap, side });
+        expect(set('rules', { dip: [0, 3], hot: [0] }).charts.rules).toEqual({ dip: [0, 3], hot: [0] });
+        expect(set('on', { dip: { last: null, year: 0 }, hot: C.on.hot }).charts.on.dip).toEqual({ last: null, year: 0 });
+        expect(set('slide', { ...C.slide, r12: null, r6: [null, ...C.slide.r6.slice(1)] }).charts.slide.r12).toBeNull();
+    });
+    it('charts.race only when the feed\'s own race survived', () => {
+        const o = out(C, { race: { ...withCharts.race, day: -1 } });
+        expect(o.race).toBeNull();
+        expect(kept(o)).toEqual(PARTS.filter((p) => p !== 'race'));
+    });
+});
+
+describe('the pop-ups\' derived stats', () => {
+    const cal = ['2026-11-20', '2026-11-23', '2026-11-24', '2026-11-25', '2026-11-26', '2026-11-27'];
+    it('strike pips come only from an "N of 2 strikes" note', () => {
+        expect(['0 of 2 strikes', '1 of 2 strikes', '2 of 2 strikes', '6 months +3%', 'not read', undefined].map(strikes)).toEqual([0, 1, 2, null, null, null]);
+    });
+    it('holds: this mix since (and how many closes), closes held per kind, switches', () => {
+        const pct = [[100, 0, 0], [100, 0, 0], [0, 50, 50], [0, 100, 0], [0, 50, 50], [0, 50, 50]];
+        expect(holdStats({ kinds: ['stocks', 'bonds', 'cash'], pct }, cal)).toEqual({ since: '2026-11-26', n: 2, held: [['stocks', 2], ['bonds', 4], ['cash', 3]], switches: 3 });
+        expect(holdStats({ kinds: ['cash'], pct: cal.map(() => [100]) }, cal)).toEqual({ since: '2026-11-20', n: 6, held: [['cash', 6]], switches: 0 });
+    });
+    it('closest: the smallest gap in the window, the latest day on a tie, null days skipped', () => {
+        expect(closest([5, null, 2.1, 3, 2.1, 9], cal)).toEqual({ gap: 2.1, date: '2026-11-26' });
+        expect(closest([null, null, null, null, null, 0], cal)).toEqual({ gap: 0, date: '2026-11-27' });
+    });
+    it('dip engine: won, total of the bars, last dip day', () => {
+        expect(dipStats([['2026-08-01', 0.05], ['2026-08-03', -0.01]])).toMatchObject({ won: 1, n: 2 });   // two decimals: a tiny gain is a gain
+        expect(dipStats([['2026-08-01', 4.2], ['2026-08-03', -1.5], ['2026-08-05', 0], ['2026-08-07', 2]])).toEqual({ won: 2, n: 4, total: 4.7, last: '2026-08-07' });
+    });
+});
+
+describe('the ballast\'s live day on its charts', () => {
+    const cal = ['2026-11-20', '2026-11-23', '2026-11-24', '2026-11-25'];
+    it('dashed before it, solid from it; none, or not after the first day = all solid; after the last day = all dashed', () => {
+        expect(liveFrom({ cal, live: '2026-11-23' })).toBe(1);
+        expect(liveFrom({ cal, live: '2026-11-22' })).toBe(1);
+        expect(liveFrom({ cal, live: null })).toBe(0);
+        expect(liveFrom({ cal, live: '2026-11-20' })).toBe(0);
+        expect(liveFrom({ cal, live: '2026-01-01' })).toBe(0);
+        expect(liveFrom({ cal, live: '2026-11-26' })).toBe(4);
     });
 });
 

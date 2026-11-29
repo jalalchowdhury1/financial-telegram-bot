@@ -999,7 +999,7 @@ function Signals({ sheets, spy, loading, old, onState, onToday }) {
     // The Today card reads the same states (undefined = loading, null = unread), so it never disagrees with the tiles.
     useEffect(() => {
         onToday({
-            split: split === undefined ? undefined : split && !splitOld ? { main: splitM, other: split.other || 'Opposite 3', target: split.target, band: split.band, asOf: split.asOf, out: splitOut, totalsOld: anchorDays > 31 } : null,
+            split: split === undefined ? undefined : split && !splitOld ? { main: splitM, other: split.other || 'Opposite 3', target: split.target, band: split.band, asOf: split.asOf, out: splitOut, totalsOld: anchorDays > 31, history: split.history, logFrom: split.logFrom } : null,
             centred: centred === undefined ? undefined : centred && !centredOld && centred.state !== 'unknown' ? { off: centredOff ? centred.off : 0 } : null,
         });
     }, [loading, old, sheets, split, splitOld, centred, centredOld, onToday]); // eslint-disable-line react-hooks/exhaustive-deps

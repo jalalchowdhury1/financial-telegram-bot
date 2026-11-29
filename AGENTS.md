@@ -265,6 +265,15 @@ feed with that field null), `Split unread`, `Centred unread`. The Alarms cell an
 "Nothing to do" (green) only when every source was read and nothing is listed. Centred `unknown` (not checked) is unread on the card
 (`Centred unread`), though the strip itself stays quiet.
 Freshness item `own`: servedAgeH from `made`, grace = cap = 30 h (nothing served = red), read through `/api/own` as the card.
+**Pop-up charts (28 Nov late, his "clarity with graphs and charts"):** own.json may carry an optional `charts` block (contract: "## `charts`"
+in the private own-watch CONTRACT.md): `cal` (2..120 closes, last = asof), `live` (the day the ballast went live), `holds`, `rules`, `near`, `on`,
+`dips`, `slide`, `fall`, `book`, `race`. `publicOwn` rebuilds each part from an allow-list and drops a bad part ALONE (`null`); a bad `cal` drops
+every part counted on it (holds, near, slide, fall, book); `charts.race` only when the feed's own race survived; no block = `charts: null`.
+The drawing is in `components/TodayCharts.js` (CSS `.v2-tcc-*` at the end of v2.css; Split reuses `SplitChart` from `SplitHistory.js`,
+fed through `onToday`'s split `history` / `logFrom`). A missing part = that sheet stays as it was (text rows). Each chart's readout line
+follows the pointer (default = latest day). Ballast charts draw the days before `live` dashed (not counted). Same privacy rule as the feed:
+kinds, points and percent only; never a ticker, fund, rule name, level of one of Main's rules or dollars (the slide / fall lines are the
+watch's own tripwires and come from the feed, never hard-coded). The runner lines on tap are fixed and vague on purpose (`WHAT`).
 
 ---
 

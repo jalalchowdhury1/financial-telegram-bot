@@ -14,6 +14,8 @@ import { getJson } from '../lib/loadJson';
 import { publicOwn } from '../lib/own';
 import { ownStale } from '../lib/servedFreshness';
 import { jumpToCard } from './WhatMoved';
+import { SplitChart } from './SplitHistory';
+import { day, KIND, NearCharts, HoldsCharts, SplitZone, AlarmCharts, RaceCharts } from './TodayCharts';
 
 export const TODAY_LINKS = [
     ['NUTS', 'https://nuts-sooty.vercel.app'],
@@ -21,9 +23,7 @@ export const TODAY_LINKS = [
     ['Night Shift', 'https://nightshift-jalal.vercel.app'],
     ['Wayback', 'https://wayback-backtester.vercel.app'],
 ];
-const day = (iso) => new Date(`${iso}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
 const pts = (v) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(1)}`;
-const KIND = { stocks: 'Stocks 3x', bonds: 'Bonds', cash: 'Cash', fear: 'Fear fund', short: 'Short', other: 'Other' };
 /** Main's holding as the cell says it: one kind = its label; more = "Bonds 50 · Cash 50", top 3 then "+N"; null = not read. */
 export const holdsText = (h) => (!h ? null : h.length === 1 ? KIND[h[0].kind]
     : h.slice(0, 3).map((x) => `${KIND[x.kind]} ${x.pct}`).join(' · ') + (h.length > 3 ? ` +${h.length - 3}` : ''));
@@ -86,6 +86,7 @@ function Sheet({ title, head, onClose, children }) {
 }
 
 const Say = ({ lines }) => lines.filter(Boolean).map((l, i) => <p key={i} className="v2-aa-foot">{l}</p>);
+const Nuts = ({ say }) => <p className="v2-aa-foot">{say} <a href={TODAY_LINKS[0][1]} target="_blank" rel="noopener noreferrer">NUTS</a>.</p>;
 
 export default function TodayCard({ sig, tick, bust }) {
     const [raw, setRaw] = useState(undefined);
@@ -106,6 +107,7 @@ export default function TodayCard({ sig, tick, bust }) {
     const unreadN = own ? own.alarms.filter((a) => a.state === 'unread').length : 0;
     const ahead = own?.race ? own.race.rows.filter((r) => r.vs > 0).length : 0;
     const wait = (x) => (x === undefined ? '…' : 'N/A');
+    const ch = own?.charts || {};
 
     const cells = [
         { k: 'holds', label: 'Holds', value: held || (own === undefined ? '…' : 'N/A') },
@@ -137,19 +139,37 @@ export default function TodayCard({ sig, tick, bust }) {
 
             {open === 'holds' && (
                 <Sheet title="Holds" head={own?.holds ? `As of ${day(own.asof)}` : 'Not read today'} onClose={close}>
-                    {own?.holds?.map((x) => <div key={x.kind} className="v2-sh-row"><span>{KIND[x.kind]}</span><span>{x.pct}%</span></div>)}
-                    <Say lines={['What Main held at the last close.', "From Composer's own numbers.", 'Tickers are on NUTS.']} />
+                    {ch.holds ? (
+                        <>
+                            <HoldsCharts holds={own.holds} charts={ch} />
+                            <Say lines={["What Main held each close, on Composer's own numbers."]} />
+                            <Nuts say="Tickers are on" />
+                        </>
+                    ) : (
+                        <>
+                            {own?.holds?.map((x) => <div key={x.kind} className="v2-sh-row"><span>{KIND[x.kind]}</span><span>{x.pct}%</span></div>)}
+                            <Say lines={['What Main held at the last close.', "From Composer's own numbers.", 'Tickers are on NUTS.']} />
+                        </>
+                    )}
                 </Sheet>
             )}
             {open === 'near' && (
                 <Sheet title="Nearest rule" head={near || 'Not read today'} onClose={close}>
-                    <Say lines={["Main's closest rule, at the last close.", 'Dip side: a buy-the-dip rule.', 'Hot side: a step-aside rule.', 'Live readings are on NUTS.']} />
+                    {ch.rules || ch.near || ch.on ? (
+                        <>
+                            <NearCharts charts={ch} side={own.near?.side} />
+                            <Say lines={['Dip rule: Main buys the dip · Hot rule: Main steps aside.']} />
+                            <Nuts say="Live readings are on" />
+                        </>
+                    ) : <Say lines={["Main's closest rule, at the last close.", 'Dip side: a buy-the-dip rule.', 'Hot side: a step-aside rule.', 'Live readings are on NUTS.']} />}
                 </Sheet>
             )}
             {open === 'split' && (
                 <Sheet title="Split" head={s.split ? `Main ${s.split.main} / ${s.split.other} ${100 - s.split.main}` : 'Not read today'} onClose={close}>
                     {s.split && (
                         <>
+                            <SplitZone main={s.split.main} target={s.split.target} band={s.split.band} out={s.split.out} />
+                            {s.split.history?.length > 1 && <SplitChart split={s.split} />}
                             <div className="v2-sh-row"><span>Target</span><span>{s.split.target} / {100 - s.split.target}</span></div>
                             <div className="v2-sh-row"><span>Fine zone</span><span>Main above {s.split.target - s.split.band} and below {s.split.target + s.split.band}</span></div>
                             <div className="v2-sh-row"><span>As of</span><span>{day(s.split.asOf)}</span></div>
@@ -164,17 +184,18 @@ export default function TodayCard({ sig, tick, bust }) {
             )}
             {open === 'alarms' && (
                 <Sheet title="Alarms" head={own ? `${tripped ? `${tripped} tripped` : `${own.alarms.length - unreadN} quiet`}${unreadN ? ` · ${unreadN} unread` : ''} · as of ${day(own.asof)}` : 'Unread'} onClose={close}>
-                    {own ? own.alarms.map((a) => (
+                    {own && (ch.slide || ch.fall || ch.book || ch.dips) ? <AlarmCharts alarms={own.alarms} charts={ch} /> : own ? own.alarms.map((a) => (
                         <div key={a.id} className={`v2-sh-row v2-tc-row is-${a.state}`}><span>{a.name}</span><span><b>{a.state === 'ok' ? 'quiet' : a.state}</b>{a.note}</span></div>
                     )) : null}
-                    <Say lines={own ? ['Checked each morning on what you own.', ...(own.alarms.some((a) => a.id === 'dip' && a.state === 'tripped')
+                    <Say lines={own ? ['Checked each morning on what you own.', ...(!ch.dips && own.alarms.some((a) => a.id === 'dip' && a.state === 'tripped')
                         ? ['Dip engine: the dip buys added up to a loss.', 'Normal only in a crash like 2001 or 2008.', 'Stays lit about 2 months after.'] : [])]
                         : ['The morning check could not be read.', 'Missing, broken or over 30 h old.']} />
                 </Sheet>
             )}
             {open === 'race' && (
                 <Sheet title="Race" head={own?.race ? `Day ${own.race.day} since ${day(own.race.start)}` : 'Not read today'} onClose={close}>
-                    {own?.race && (
+                    {own?.race && ch.race && <RaceCharts race={own.race} asof={own.asof} charts={ch} />}
+                    {own?.race && !ch.race && (
                         <>
                             <div className="v2-sh-row v2-tc-row is-head"><span>v Main, points</span><span><b>return</b><b>fall</b></span></div>
                             {own.race.rows.map((r) => (
