@@ -25,6 +25,7 @@ import { calculateRSI } from './finance';
 import { nasdaqHistory, cnbcHistory, yahooChart, cnbcQuotes } from './sources';
 import { gate } from './faults';
 import { latestCompletedSessionDate } from './marketClock';
+import { sessionBefore } from './spyTiers';
 
 // Sheet1 rows 2..17 (H2..H17) in order: [ticker, RSI window].
 export const FR_INPUTS = [
@@ -120,12 +121,13 @@ export function computeNotSoBoring(bars) {
  * Today's session as a bar from a live quote {price, open, asOf}. A quote dated after the
  * last bar is appended (open = the session's real open when the quote has one); a quote
  * for the last bar's date replaces that bar's close only while that session is still
- * open (a partial row). A completed session's official bar is never overwritten.
+ * open (a partial row). A completed session's official bar is never overwritten. Bars more
+ * than one session behind the quote are left alone (spyTiers' reach rule): no gap is skipped.
  */
 export function withSpot(bars, q, expected) {
     if (!bars?.length || !q || !Number.isFinite(q.price) || q.price <= 0 || !q.asOf) return bars;
     const last = bars[bars.length - 1];
-    if (q.asOf > last.date) return [...bars, { date: q.asOf, price: q.price, open: Number.isFinite(q.open) && q.open > 0 ? q.open : q.price }];
+    if (q.asOf > last.date && last.date >= sessionBefore(q.asOf)) return [...bars, { date: q.asOf, price: q.price, open: Number.isFinite(q.open) && q.open > 0 ? q.open : q.price }];
     if (q.asOf === last.date && last.date > expected) return [...bars.slice(0, -1), { ...last, price: q.price }];
     return bars;
 }

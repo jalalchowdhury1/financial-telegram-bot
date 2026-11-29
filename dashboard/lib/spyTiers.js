@@ -44,7 +44,7 @@ export function latestSessionDate(now = Date.now()) {
 }
 
 /** The NYSE session before `date` (YYYY-MM-DD). */
-function sessionBefore(date) {
+export function sessionBefore(date) {
     let d = date;
     for (let i = 1; i <= 10; i++) { d = addDays(date, -i); if (sessionOf(d)) break; }
     return d;

@@ -137,6 +137,9 @@ describe('withSpot (today\'s session as a bar)', () => {
         expect(withSpot(bars, { price: 12, asOf: '2026-10-09' }, '2026-10-09')).toBe(bars);
         expect(withSpot(bars, null, '2026-10-09')).toBe(bars);
     });
+    test('bars more than one session behind the quote are not joined (red team 28 Nov #1)', () => {
+        expect(withSpot(bars, { price: 12, asOf: '2026-10-13' }, '2026-10-12')).toBe(bars);
+    });
 });
 
 describe('resolveSignals', () => {
@@ -176,6 +179,12 @@ describe('resolveSignals', () => {
         r = await resolveSignals({ now: NOW, nasdaq: nasdaqNoSpy, cnbcBars: down, yahoo, cnbc: down });
         expect(yahoo).toHaveBeenCalledWith('SPY', expect.objectContaining({ adjusted: false }));
         expect(r.FrontRunner.source).toBe('Computed from Nasdaq+Yahoo prices (2026-10-09 close)');
+    });
+
+    test('week-old closes + today\'s quotes → still stale, the quote is not glued across the gap (red team 28 Nov #1)', async () => {
+        const old = jest.fn(async (t) => (t === 'TMF' ? TMF : wavy('2026-10-02')));
+        const r = await resolveSignals({ now: NOW, nasdaq: old, cnbc: async () => quotes(), yahoo: jest.fn() });
+        expect(r.FrontRunner).toMatchObject({ live: false, stale: true, asOf: '2026-10-02' });
     });
 
     test('closes older than the latest completed session → stale', async () => {
