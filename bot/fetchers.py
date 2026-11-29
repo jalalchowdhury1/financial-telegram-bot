@@ -1009,7 +1009,13 @@ def fetch_spy_with_fallback(fred_api_key: Optional[str] = None,
 
         # The spot's session counts as a bar: Polygon's free bars end yesterday, and an RSI
         # without today's price was yesterday's (57.26 for Oct 8 vs 63.14 for Oct 9, 2026-10-09).
-        if spot_date and spot_date > rows[-1]['date']:
+        # Only onto bars that reach the session before the spot: a spot days ahead skipped the
+        # missing sessions (red team 28 Nov; dashboard spyTiers.js reach rule). Federal holidays
+        # stand in for NYSE's (no calendar here); Good Friday's Monday just goes unjoined.
+        from pandas.tseries.holiday import USFederalHolidayCalendar
+        reach = spot_date and rows[-1]['date'] >= (pd.Timestamp(spot_date) - pd.offsets.CustomBusinessDay(
+            calendar=USFederalHolidayCalendar())).strftime('%Y-%m-%d')
+        if spot_date and spot_date > rows[-1]['date'] and reach:
             rows = rows + [{'date': spot_date, 'close': current}]
         elif spot_date and spot_date == rows[-1]['date']:
             rows = rows[:-1] + [{'date': spot_date, 'close': current}]
