@@ -36,3 +36,13 @@ def test_spot_days_after_the_bars_is_not_joined(monkeypatch):
 def test_spot_the_session_after_the_bars_is_joined(monkeypatch):
     assert _run(monkeypatch, '2026-11-20', '2026-11-23') == '2026-11-23'   # Fri bars, Mon spot
     assert _run(monkeypatch, '2026-11-25', '2026-11-27') == '2026-11-27'   # over Thanksgiving
+
+
+def test_monday_after_good_friday_is_joined(monkeypatch):
+    # Good Friday is an NYSE holiday, not a federal one: Thu bars reach Mon's session.
+    assert _run(monkeypatch, '2026-04-02', '2026-04-06') == '2026-04-06'
+
+
+def test_day_after_veterans_day_skips_a_session(monkeypatch):
+    # Veterans Day (Wed 11 Nov 2026) is federal but NYSE is open: Tue bars miss Wed's session.
+    assert _run(monkeypatch, '2026-11-10', '2026-11-12') == '2026-11-10'
