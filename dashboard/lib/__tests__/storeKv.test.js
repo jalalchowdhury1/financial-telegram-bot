@@ -8,6 +8,7 @@ import fs from 'fs';
 import { serve, saveLastGood, saveLastGoodKV, loadLastGoodKV, kvKeyFor, isPartialPayload, KV_REWRITE_MS, KV_MIN_GAP_MS, KV_MAX_BYTES } from '../store';
 import { runInBackground } from '../background';
 import { kvCall, defaultKv, parseEnvelope } from '../kv';
+import { factorsPreferNewer, isFreshGoodPayload } from '../factors';
 
 const fakeKv = (seed = {}) => {
     const m = new Map(Object.entries(seed));
@@ -192,6 +193,16 @@ describe('serve(): preferNewer (a flagged build newer than the cache)', () => {
         expect(b.v).toBe(42);
         expect(b._meta.stale).toBe(true);
         rmTmp(key);
+    });
+
+    test('factors: an older generic KV copy loses to a newer build flagged stale by one lagging ticker (red team 28 Nov #8)', async () => {
+        const key = uniq('pnf');
+        const row = (asOf, stale) => ({ asOf, factors: ['mom', 'val', 'size'].map((k) => ({ key: k, windows: {} })), windows: ['1D'], _meta: { source: 'x', stale, hasErrors: stale, messages: [] } });
+        const kv = fakeKv({ [`ftb:lg:${key}`]: { data: row('2026-11-21', false), savedAt: '2026-11-22T15:00:00.000Z' } });
+        const b = await (await serve(key, async () => row('2026-11-27', true), { kv, isGood: isFreshGoodPayload, preferNewer: factorsPreferNewer, maxStaleMs })).json();
+        expect(b.asOf).toBe('2026-11-27');
+        expect(b._meta.stale).toBe(true);
+        expect(factorsPreferNewer(row('2026-11-21', true), '2026-11-22T15:00:00.000Z')).toBe(false); // a newer copy keeps winning
     });
 
     test('without preferNewer the copy is served (old behaviour); a throwing hook is ignored', async () => {

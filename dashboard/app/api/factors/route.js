@@ -36,7 +36,7 @@ import { cnbcHistory, nasdaqHistory, polygonDaily, yahooChart } from '../../../l
 import { serve } from '../../../lib/store';
 import { faultsFrom, gate, trip } from '../../../lib/faults';
 import {
-    BENCH, TICKERS, resolveTicker, buildPayload, isFreshGoodPayload, isStorablePayload, callBudget,
+    BENCH, TICKERS, resolveTicker, buildPayload, isFreshGoodPayload, isStorablePayload, factorsPreferNewer, callBudget,
     weeklyToFriday, todayET,
 } from '../../../lib/factors';
 import { loadFactorsKV, saveFactorsKV } from '../../../lib/factorStore';
@@ -189,6 +189,7 @@ export async function GET(request) {
         faults,
         isGood: isFreshGoodPayload,
         shouldStore: isStorablePayload,
+        preferNewer: factorsPreferNewer, // an older /tmp or KV copy never beats a newer flagged build
         // The KV copy only wins if it is at least as new as what live just produced.
         lastResort: async () => {
             if (faults.has('fx_kv')) return null;

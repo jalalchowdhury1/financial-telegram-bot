@@ -377,6 +377,17 @@ export function isFreshGoodPayload(p) {
     return isGoodPayload(p) && !p._meta?.stale;
 }
 
+/**
+ * serve() opts.preferNewer: a build flagged stale (one ticker lagging) beats a last-good copy
+ * saved on the same or an EARLIER New York day than the build's asOf; a copy saved later keeps
+ * winning (as spyTiers.spyPreferNewer; red team 28 Nov: last week's row beat this week's).
+ */
+export function factorsPreferNewer(p, savedAt) {
+    const t = Date.parse(savedAt);
+    if (!isGoodPayload(p) || !p._meta?.stale || !p.asOf || !Number.isFinite(t)) return false;
+    return p.asOf >= todayET(new Date(t));
+}
+
 /** Worth storing as last-known-good: servable AND fresh (a stale payload must not refresh the cache's savedAt). */
 export function isStorablePayload(p) {
     return isGoodPayload(p) && !p._meta?.stale;
