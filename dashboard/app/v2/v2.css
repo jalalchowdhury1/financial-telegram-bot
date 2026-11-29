@@ -1540,10 +1540,16 @@ body:has(.v2) { background: #0b0c0e; }
 .v2-tc-row:is(.is-ok, .is-tripped, .is-unread) b { min-width: 0; }
 .v2-tc-sheet .v2-sh-row + .v2-sh-row { color: var(--ink-2); }
 .v2-tc-sheet .v2-sh-row { padding: 5px 0; border-bottom: 1px solid var(--line); }
+.v2-tc-sheet .v2-tc-row { overflow-x: auto; }   /* a long name + note scrolls inside its row on a phone, never wraps */
 @media (max-width: 1080px) {
   .v2-tc { flex-wrap: wrap; row-gap: 8px; }
-  .v2-tc-links { margin-left: 0; flex-basis: 100%; }
+  .v2-tc-links { margin-left: 0; flex-basis: 100%; max-width: 100%; min-width: 0; overflow-x: auto; }   /* scrolls inside the card at 320 px / 125% zoom */
   .v2-tc-cells { flex-wrap: wrap; row-gap: 8px; max-width: 100%; }   /* whole cells drop to a new row; a cell's text never wraps */
+  /* the verdict stacks one part per line, so no amber part hides off to the side; a part too long ends in … */
+  .v2-tc-verdict { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 8px; flex: 1 1 100%; max-width: 100%; overflow: visible; padding: 0; margin: 0; }
+  .v2-tc-verdict .v2-today-dot { grid-row: 1; align-self: center; }
+  .v2-tc-verdict .v2-tc-v { grid-column: 2; display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .v2-tc-verdict .v2-tc-v + .v2-tc-v::before { content: none; }
 }
 @media (max-width: 640px) {
   .v2-tc { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 12px; margin-top: 18px; margin-bottom: -8px; padding: 10px 14px; }
@@ -1552,4 +1558,8 @@ body:has(.v2) { background: #0b0c0e; }
   .v2-tc-cells { display: contents; }
   .v2-tc-cell.is-holds { grid-area: h; } .v2-tc-cell.is-split { grid-area: s; } .v2-tc-cell.is-near { grid-area: n; }
   .v2-tc-cell.is-alarms { grid-area: a; } .v2-tc-cell.is-race { grid-area: r; }
+  .v2-tc .v2-tc-cell { min-width: 0; max-width: 100%; overflow-x: auto; }   /* six Holds kinds (or 125% zoom) scroll inside the card, never wrap */
+  .v2-tc { row-gap: 0; }
+  .v2-tc .v2-tc-v, .v2-tc .v2-tc-cell, .v2-tc-links a { line-height: 32px; }   /* a 32 px tap height, one line each */
+  .v2-tc-verdict { row-gap: 0; }
 }

@@ -10,7 +10,7 @@ import { ownItem, ownStale } from '../servedFreshness';
 import { saveLastGood } from '../store';
 import { todayVerdict, ownRead, nearText, holdsText } from '../../components/TodayCard';
 import { GET } from '../../app/api/own/route';
-import { CDN_POLICY } from '../cdn';
+import { CDN_POLICY, cacheHeaders, DEGRADED_MAX_AGE } from '../cdn';
 import fixture from './own.fixture.json';
 
 const NOW = Date.parse('2026-11-28T12:00:00Z');
@@ -40,20 +40,48 @@ describe('publicOwn: the allow-list', () => {
         expect(publicOwn(s, NOW)).toBeNull();
         expect(validateOwn(s, NOW)).toBe(false);
     });
-    it('a note that looks like a condition or dollars is blanked, the alarm kept', () => {
-        for (const note of ['AAA under 30', 'RSI(10) < 30', '$12,000 down', 'x'.repeat(29), '€12,345', '12,345 usd', 'ｄｏｗｎ 3%', 'a_b']) {
-            expect(publicOwn({ ...fixture, alarms: [{ ...fixture.alarms[0], note }] }, NOW).alarms[0].note).toBe('');
+    const withAlarm = (i, a) => ({ ...fixture, alarms: fixture.alarms.map((x, j) => (j === i ? { ...x, ...a } : x)) });
+    it('a note off the job\'s list fails the whole feed (conditions, dollars, a lone $, empty, too long)', () => {
+        for (const note of ['AAA under 30', 'RSI(10) < 30', '$12,000 down', '$', '', 'x'.repeat(29), '€12,345', '12,345 usd', 'ｄｏｗｎ 3%', 'a_b',
+            'fell 12400 usd', 'rsi 10 below 30', 'low 40', '6 months 11%', '3 of 2 strikes', 'low −5 market 9% off high now']) {
+            expect(publicOwn(withAlarm(0, { note }), NOW)).toBeNull();
         }
     });
-    it('every real name and note passes as written', () => {
-        const names = ['Ballast slide', 'Ballast in falls', 'Book v old ballast', 'Dip engine'];
-        const notes = ['6 months +11%', '6 months −23%', '0 of 2 strikes', '2 of 2 strikes', 'last 40 dip days +165', 'last 40 dip days −0',
-            'price pack behind', 'not read', 'Main rules changed', 'old ballast not served', 'numbers old'];
-        for (const name of names) for (const note of notes) {
-            expect(publicOwn({ ...fixture, alarms: [{ id: 'a', name, state: 'ok', note }] }, NOW).alarms[0]).toEqual({ id: 'a', name, state: 'ok', note });
-        }
-        const rows = ['Faster dip', 'Guard off', 'From scratch', 'Simple'].map((name, i) => ({ id: `r${i}`, name, vs: 0, fall: 0 }));
-        expect(publicOwn({ ...fixture, race: { ...fixture.race, rows } }, NOW).race.rows.map((r) => r.name)).toEqual(['Faster dip', 'Guard off', 'From scratch', 'Simple']);
+    it('every note the job can write passes as written, on any alarm', () => {
+        const notes = ['6 months +11%', '6 months −23%', '0 of 2 strikes', '1 of 2 strikes', '2 of 2 strikes', 'last 40 dip days +165', 'last 40 dip days −0',
+            'low −158', 'low −158 market 55% off high', 'low +3', 'price pack behind', 'not read', 'Main rules changed', 'old ballast not served',
+            'old ballast behind', 'history short', 'numbers old'];
+        for (let i = 0; i < 4; i++) for (const note of notes) expect(publicOwn(withAlarm(i, { state: 'tripped', note }), NOW).alarms[i]).toEqual({ ...fixture.alarms[i], state: 'tripped', note });
+    });
+    it.each([
+        ['a lowercase made-up ticker as a name', withAlarm(0, { name: 'aaa under 30' })],
+        ['a mixed-case made-up ticker as a name', withAlarm(0, { name: 'Bbbq rsi 79' })],
+        ['spaced capitals as a name', withAlarm(0, { name: 'A A A' })],
+        ['another alarm\'s name', withAlarm(0, { name: 'Dip engine' })],
+        ['a name 28 chars of minus signs', withAlarm(0, { name: '−'.repeat(28) })],
+        ['an unknown alarm id', withAlarm(0, { id: 'ballast9' })],
+        ['an uppercase alarm id', withAlarm(0, { id: 'BALLAST1' })],
+        ['a prototype key as an id', withAlarm(0, { id: 'constructor' })],
+        ['a state in capitals', withAlarm(0, { state: 'Tripped' })],
+        ['three alarms', { ...fixture, alarms: fixture.alarms.slice(0, 3) }],
+        ['five alarms', { ...fixture, alarms: [...fixture.alarms, fixture.alarms[0]] }],
+        ['nine alarms', { ...fixture, alarms: Array(9).fill(fixture.alarms[0]) }],
+        ['one alarm twice (four in all)', { ...fixture, alarms: [fixture.alarms[0], fixture.alarms[0], fixture.alarms[2], fixture.alarms[3]] }],
+        ['a made-up ticker as a runner name', { ...fixture, race: { ...fixture.race, rows: fixture.race.rows.map((r, i) => (i ? r : { ...r, name: 'aaa' })) } }],
+        ['a runner off the list', { ...fixture, race: { ...fixture.race, rows: [...fixture.race.rows.slice(0, 3), { id: 'r5', name: 'Simple', vs: 0, fall: 0 }] } }],
+        ['a runner twice', { ...fixture, race: { ...fixture.race, rows: [...fixture.race.rows, fixture.race.rows[0]] } }],
+        ['60 runners', { ...fixture, race: { ...fixture.race, rows: Array(60).fill(fixture.race.rows[0]) } }],
+        ['a holds kind twice', { ...fixture, holds: [{ kind: 'cash', pct: 50 }, { kind: 'cash', pct: 50 }] }],
+        ['seven holds', { ...fixture, holds: Array(7).fill({ kind: 'cash', pct: 10 }) }],
+        ['60 holds', { ...fixture, holds: Array(60).fill({ kind: 'cash', pct: 2 }) }],
+        ['asof that is no calendar date', { ...fixture, asof: '9999-99-99' }],
+        ['asof 30 Feb', { ...fixture, asof: '2026-02-30' }],
+        ['asof after the day it was made', { ...fixture, asof: '2026-11-29' }],
+    ])('refuses a feed with %s', (_, s) => expect(publicOwn(s, NOW)).toBeNull());
+    it('every runner on the list passes, in any order', () => {
+        const rows = [...fixture.race.rows].reverse();
+        expect(publicOwn({ ...fixture, race: { ...fixture.race, rows } }, NOW).race.rows.map((r) => r.id)).toEqual(['r4', 'r3', 'r2', 'r1']);
+        expect(publicOwn({ ...fixture, asof: '2026-11-28' }, NOW).asof).toBe('2026-11-28');   // made that same morning
     });
     it('near: a gap above 0 never rounds down to 0 ("on"); 0 stays 0', () => {
         expect(publicOwn({ ...fixture, near: { gap: 0.04, side: 'dip' } }, NOW).near).toEqual({ gap: 0.1, side: 'dip' });
@@ -77,7 +105,7 @@ describe('publicOwn: the allow-list', () => {
         expect(publicOwn({ ...fixture, holds: [{ kind: 'stocks', pct: 100, ticker: 'AAA' }] }, NOW).holds).toEqual([{ kind: 'stocks', pct: 100 }]);
         const { holds: _, ...without } = fixture;
         for (const h of [undefined, null, [], [{ kind: 'gold', pct: 50 }], [{ kind: 'bonds', pct: 50.5 }], [{ kind: 'bonds', pct: 101 }], [{ kind: 'bonds', pct: -1 }],
-            [{ kind: 'bonds' }], 'bonds', Array(7).fill({ kind: 'cash', pct: 10 }), [{ kind: 'bonds', pct: 50 }, { kind: 'cash', pct: 44 }], [{ kind: 'bonds', pct: 60 }, { kind: 'cash', pct: 46 }]]) {
+            [{ kind: 'bonds' }], 'bonds', [{ kind: 'bonds', pct: 50 }, { kind: 'cash', pct: 44 }], [{ kind: 'bonds', pct: 60 }, { kind: 'cash', pct: 46 }]]) {
             const out = publicOwn(h === undefined ? without : { ...fixture, holds: h }, NOW);
             expect(out.holds).toBeNull();
             expect(out.alarms).toHaveLength(4);
@@ -114,7 +142,7 @@ describe('the Today verdict', () => {
     const tripped = { ...fixture, alarms: fixture.alarms.map((a) => (a.id === 'ballast2' ? { ...a, state: 'tripped' } : a)) };
     const texts = (v) => v.parts.map((p) => `${p.tone}:${p.text}`);
     it('everything read and quiet → Nothing to do', () => expect(todayVerdict(calm, fixture)).toEqual({ quiet: true, parts: [] }));
-    it('feed missing → never quiet: Alarms unread, in grey', () => expect(texts(todayVerdict(calm, null))).toEqual(['unread:Alarms unread']));
+    it('feed missing → never quiet: Own feed unread, in grey', () => expect(texts(todayVerdict(calm, null))).toEqual(['unread:Own feed unread']));
     it('split unread → Split unread', () => expect(texts(todayVerdict({ ...calm, split: null }, fixture))).toEqual(['unread:Split unread']));
     it('one alarm unread inside a read feed → never quiet; two say alarms', () => {
         const one = { ...fixture, alarms: fixture.alarms.map((a, i) => (i === 0 ? { ...a, state: 'unread' } : a)) };
@@ -134,7 +162,7 @@ describe('the Today verdict', () => {
     it('most important first: split, alarms, dip day, off centre, then the unread ones', () => {
         const v = todayVerdict({ split: { main: 82, out: true }, centred: { off: 1 } }, { ...tripped, near: { gap: 0, side: 'dip' } });
         expect(texts(v)).toEqual(['warn:Split 82 / 18', 'warn:Ballast in falls', 'warn:Dip day', 'warn:1 off centre']);
-        expect(texts(todayVerdict({ ...calm, split: { main: 82, out: true } }, null))).toEqual(['warn:Split 82 / 18', 'unread:Alarms unread']);
+        expect(texts(todayVerdict({ ...calm, split: { main: 82, out: true } }, null))).toEqual(['warn:Split 82 / 18', 'unread:Own feed unread']);
     });
     it('a crashed Signals card (null) reads as unread everywhere, never quiet', () => {
         expect(texts(todayVerdict(null, fixture))).toEqual(['unread:Split unread', 'unread:Centred unread']);
@@ -168,13 +196,18 @@ describe('the Today verdict', () => {
 });
 
 describe('/api/own', () => {
-    it('the edge keeps a copy at most 10 min (an alarm ping links straight to the card)', () => expect(CDN_POLICY.own).toEqual([300, 300]));
+    it('the edge keeps a copy at most 11 min (an alarm ping links straight to the card)', () => expect(CDN_POLICY.own).toEqual([300, 360]));
+    it.each([['a weekday 06:25 ET (the alarm ping)', '2026-12-01T11:25:00Z'], ['a Sunday 06:25 ET', '2026-11-29T11:25:00Z'], ['a weekday 23:00 ET', '2026-12-02T04:00:00Z']])(
+        'on %s the edge copy is still 5 min, never the off-hours 2 h stretch', (_, at) => {
+            expect(cacheHeaders('own', { payload: fixture, now: Date.parse(at) })).toEqual({ 'cache-control': 'no-store', 'vercel-cdn-cache-control': 'max-age=300, stale-while-revalidate=360' });
+        });
     const LG = '/tmp/lg-own.json';
     let saved = null;
     beforeAll(() => { if (fs.existsSync(LG)) saved = fs.readFileSync(LG); });
     afterAll(() => { if (saved) fs.writeFileSync(LG, saved); else if (fs.existsSync(LG)) fs.unlinkSync(LG); });
     const answer = (status, body) => { global.fetch = jest.fn(async () => ({ ok: status === 200, status, json: async () => body })); };
-    const call = async (q) => (await GET(new Request(`https://x.test/api/own${q}`, { headers: { 'user-agent': 'jest' } }))).json();
+    const get = (q) => GET(new Request(`https://x.test/api/own${q}`, { headers: { 'user-agent': 'jest' } }));
+    const call = async (q) => (await get(q)).json();
     const fresh = { ...fixture, made: new Date().toISOString() };
 
     it('relays a good feed from the split\'s gist', async () => {
@@ -190,7 +223,7 @@ describe('/api/own', () => {
         expect(JSON.stringify(b)).not.toMatch(/SECRET1|AAA|"line"|"sid"/);
     });
     it('an old feed is relayed flagged stale (the card reads it as unread)', async () => {
-        answer(200, { ...fixture, made: '2026-01-02T06:25:00-05:00' });
+        answer(200, { ...fixture, made: '2026-01-02T06:25:00-05:00', asof: '2026-01-01' });
         const b = await call('?_fail=none,tmplg');
         expect(b._meta).toMatchObject({ stale: true, hasErrors: true });
         expect(ownRead(publicOwn(b))).toBeNull();
@@ -205,6 +238,21 @@ describe('/api/own', () => {
         saveLastGood('own', publicOwn(fresh));
         answer(500, {});
         expect(await call('?_fail=gist')).toMatchObject({ asof: '2026-11-27', _meta: { stale: true, hasErrors: true } });
+    });
+    it('a degraded answer (gist down: last good, or nothing) keeps a short edge copy, so an outage does not run the function on every load', async () => {
+        const lg = fs.existsSync(LG) ? fs.readFileSync(LG) : null;
+        if (lg) fs.unlinkSync(LG);
+        answer(500, {});
+        const none = await get('');
+        expect(none.headers.get('vercel-cdn-cache-control')).toBe(`max-age=${DEGRADED_MAX_AGE}`);
+        expect((await none.json())._meta.source).toBe('Unavailable');
+        saveLastGood('own', publicOwn(fresh));
+        const old = await get('');
+        expect(old.headers.get('vercel-cdn-cache-control')).toBe(`max-age=${DEGRADED_MAX_AGE}`);
+        expect((await old.json())._meta.stale).toBe(true);
+        answer(200, fresh);
+        expect((await get('')).headers.get('vercel-cdn-cache-control')).toMatch(/^max-age=\d+, stale-while-revalidate=\d+$/);
+        expect((await get('?_fail=gist,lastgood')).headers.get('vercel-cdn-cache-control')).toBeNull();   // fault tests are never cached
     });
     it('gist down and no copy → unread, never a throw', async () => {
         answer(500, {});

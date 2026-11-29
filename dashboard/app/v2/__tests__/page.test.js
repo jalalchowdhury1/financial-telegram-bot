@@ -541,9 +541,9 @@ describe('the top line', () => {
             expect(screen.getByText('Nothing firing')).toBeInTheDocument();               // the top line is untouched
         });
         it.each([
-            ['the own feed is missing', { '/api/own': ok({ v: 1, made: null, asof: null, alarms: [], race: null }) }, 'Alarms unread'],
-            ['the own feed is older than 30 h', { '/api/own': ok({ ...ownFeed, made: '2026-01-02T06:25:00-05:00' }) }, 'Alarms unread'],
-            ['the own feed is v 2', { '/api/own': ok({ ...ownFeed, v: 2 }) }, 'Alarms unread'],
+            ['the own feed is missing', { '/api/own': ok({ v: 1, made: null, asof: null, alarms: [], race: null }) }, 'Own feed unread'],
+            ['the own feed is older than 30 h', { '/api/own': ok({ ...ownFeed, made: '2026-01-02T06:25:00-05:00', asof: '2026-01-01' }) }, 'Own feed unread'],
+            ['the own feed is v 2', { '/api/own': ok({ ...ownFeed, v: 2 }) }, 'Own feed unread'],
             ['the split is unread', { '/api/split': ok({ asOf: null, main: null, target: null, band: null }) }, 'Split unread'],
             ['the split is old', { '/api/split': ok({ ...splitSnap, asOf: '2020-01-02' }) }, 'Split unread'],
             ['the Centred feed is old', { '/api/centred': ok({ ...centredFeed, generated_at: new Date(Date.now() - 72 * 3600e3).toISOString() }) }, 'Centred unread'],
@@ -622,6 +622,48 @@ describe('the top line', () => {
             const d = await screen.findByRole('dialog');
             expect([...d.querySelectorAll('.v2-tc-row')].map((r) => r.textContent)).toEqual(['v Main, pointsreturnfall', 'Faster dip+1.2−0.4', 'Guard off−0.30.0', 'From scratch0.00.0', 'Simple+0.5+0.2']);
             expect(d.textContent).toContain('A watch, not evidence. Quarterly check.');
+        });
+        it('the refresh button busts /api/own too; automatic loads do not', async () => {
+            const routes = { '/api/history': sheet(), '/api/split': ok(splitSnap), '/api/centred': ok(centredFeed), '/api/own': ok(ownFeed), ...files,
+                '/api/market-extra': Promise.resolve({ status: 200, json: async () => ({}) }) };
+            Object.defineProperty(routes, '/api/sheets', { get: () => Promise.resolve({ status: 200, json: async () => ({ ...calm }) }) });   // a new answer each load, as live
+            mockRoutes(routes);
+            render(<DashboardV2 />);
+            await waitFor(() => expect(card().querySelector('.is-race').textContent).not.toContain('…'));
+            await waitFor(() => expect(screen.getByLabelText('Refresh all data')).not.toBeDisabled());
+            expect(global.fetch.mock.calls.filter(([u]) => String(u).startsWith('/api/own')).every(([u]) => !/_t=/.test(String(u)))).toBe(true);
+            global.fetch.mockClear();
+            fireEvent.click(screen.getByLabelText('Refresh all data'));
+            await waitFor(() => expect(global.fetch.mock.calls.some(([u]) => /^\/api\/own\?_t=\d+/.test(String(u)))).toBe(true));
+        });
+        it('a tripped dip alarm: its sheet says what it means in three plain lines; a quiet one does not', async () => {
+            const tripDip = { ...ownFeed, alarms: ownFeed.alarms.map((a) => (a.id === 'dip' ? { ...a, state: 'tripped', note: 'low −158 market 55% off high' } : a)) };
+            const c = await show({ '/api/own': ok(tripDip) });
+            fireEvent.click(c.querySelector('.is-alarms'));
+            const lines = [...(await screen.findByRole('dialog')).querySelectorAll('.v2-aa-foot')].map((p) => p.textContent);
+            expect(lines).toEqual(['Checked each morning on what you own.', 'Dip engine: the dip buys added up to a loss.', 'Normal only in a crash like 2001 or 2008.', 'Stays lit about 2 months after.']);
+        });
+        it('the split sheet\'s fine zone says what the tile does: 10 off the target is out (main 80, target 70, band 10)', async () => {
+            const c = await show({ '/api/split': ok({ ...splitSnap, main: 80 }) });
+            fireEvent.click(c.querySelector('.is-split'));
+            const d = await screen.findByRole('dialog');
+            expect(d.textContent).toContain('Main above 60 and below 80');
+            expect(d.textContent).toContain('Out of the fine zone today.');
+        });
+        it('a sheet closed after its verdict part went away gives focus to the cell', async () => {
+            const tripped = { ...ownFeed, alarms: ownFeed.alarms.map((a) => (a.id === 'ballast2' ? { ...a, state: 'tripped', note: '2 of 2 strikes' } : a)) };
+            mockRoutes({ '/api/own': ok(tripped) });
+            const calmSig = { split: { main: 71, out: false, totalsOld: false }, centred: { off: 0 } };
+            const { rerender } = render(<TodayCard sig={calmSig} tick={1} />);
+            const part = await within(card()).findByRole('button', { name: 'Ballast in falls' });
+            part.focus();
+            fireEvent.click(part);
+            await screen.findByRole('dialog');
+            mockRoutes({ '/api/own': ok(ownFeed) });
+            rerender(<TodayCard sig={calmSig} tick={2} />);
+            await waitFor(() => expect(within(card()).queryByRole('button', { name: 'Ballast in falls' })).toBeNull());
+            fireEvent.keyDown(document, { key: 'Escape' });
+            await waitFor(() => expect(document.activeElement).toBe(card().querySelector('.v2-tc-cell.is-alarms')));
         });
     });
 

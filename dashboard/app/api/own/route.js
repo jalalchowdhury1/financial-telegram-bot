@@ -3,6 +3,7 @@ import { serve } from '../../../lib/store';
 import { faultsFrom, trip } from '../../../lib/faults';
 import { publicOwn, validateOwn } from '../../../lib/own';
 import { ownStale } from '../../../lib/servedFreshness';
+import { cacheHeaders } from '../../../lib/cdn';
 
 export const dynamic = 'force-dynamic';
 
@@ -13,7 +14,7 @@ export const dynamic = 'force-dynamic';
 export async function GET(request) {
     request.headers.get('user-agent');
     const faults = faultsFrom(request);
-    return serve('own', async () => {
+    const res = await serve('own', async () => {
         trip('gist', faults);
         const res = await fetch(`${EXTERNAL_URLS.OWN_GIST}?t=${Date.now()}`, { cache: 'no-store', next: { revalidate: 0 }, signal: AbortSignal.timeout(8000) });
         if (!res.ok) throw new Error(`gist returned ${res.status}`);
@@ -26,4 +27,8 @@ export async function GET(request) {
         fallback: { v: 1, made: null, asof: null, holds: null, near: null, alarms: [], race: null },
         faults,
     });
+    // serve() sends its last-good and fallback answers with no edge copy, so a gist outage ran the function on every load:
+    // those get the short degraded copy (lib/cdn.js DEGRADED_MAX_AGE), as /api/sheets' fallback does. Never in fault-test mode.
+    if (!faults.size && !res.headers.has('vercel-cdn-cache-control')) res.headers.set('vercel-cdn-cache-control', cacheHeaders('own', { degraded: true })['vercel-cdn-cache-control']);
+    return res;
 }

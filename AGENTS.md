@@ -238,16 +238,18 @@ servedAgeH from `generated_at`, grace = cap = 30 h (nothing served = red).
 ### Today card (28 Nov 2026)
 
 His yes to "one screen that answers 'do I need to do anything today?'". One slim card on /v2 directly under the top line
-(`components/TodayCard.js`, CSS at the end of `app/v2/v2.css`; one row at desktop width, a small grid on the phone). Left: the
+(`components/TodayCard.js`, CSS at the end of `app/v2/v2.css`; one row at desktop width; below 1080 px the verdict stacks one part per line, on the phone a small grid with 32 px taps). Left: the
 verdict; then five one-line cells that each tap to a plain-words sheet (Holds, Nearest, Split, Alarms, Race); right: four links
 out (NUTS, Radar, Night Shift bare URL, Wayback). It reports, never advises. It reads the Signals card's own states through a
 v2-only `onToday` prop (the split tile's rounded split / band / old rule, the Centred
 strip's off count; `undefined` = loading, `null` = unread), and ONE relay:
-`/api/own` (relay as `/api/centred`, `serve('own')`, cdn `[300, 300]`: an alarm ping links straight to the card). The Mac's `~/.local/bin/own-watch.py` (06:25 daily)
+`/api/own` (relay as `/api/centred`, `serve('own')`, cdn `[300, 360]`: an alarm ping links straight to the card, and over 600 s in all keeps it out of the off-hours 2 h stretch, as split; its last-good / fallback answers get the 2-min degraded copy). The Mac's `~/.local/bin/own-watch.py` (06:25 daily)
 writes `own.json` to the SPLIT's gist (`EXTERNAL_URLS.OWN_GIST`); `lib/own.js publicOwn` REBUILDS it from an allow-list
 (v, made, asof, holds[kind,pct], near{gap,side}, alarms[id,name,state,note], race{start,day,rows[id,name,vs,fall]}) with type and length checks; a name or note
 passes only as ASCII letters, digits, space and `+ − - % .`, never with a ticker-like capital pair (a bad name or a repeated
-alarm id fails the feed, a bad note is blanked, a bad race, `near` or `holds` (shares outside 95–105 in total) is dropped alone;
+alarm id fails the feed; so does anything the job cannot write: not exactly the four alarm ids with their fixed names, a note off the
+job's list of shapes, a race runner off r1..r4 / its fixed name or twice, a holds kind twice, an asof that is no calendar date or after
+`made`'s day; a bad race, `near` or `holds` (shares outside 95–105 in total) is dropped alone;
 a `near.gap` above 0 never rounds to 0, its floor is 0.1).
 **Main comes ONLY from own.json, never the FrontRunner sheet:** that sheet ("Robinhood - Ultimate Frontrunners") is a
 different algo; on 28 Nov it said BIL / cash while Main held bonds 50 / cash 50 (red team). "Holds" = `own.holds`, what Main
@@ -257,7 +259,7 @@ N/A when null or unread, neutral tone. The FrontRunner tile and the top line kee
 side `dip` = a buy-the-dip rule, `hot` = a step-aside rule; no ticker, no level): "11.1 pts · hot side", "on · dip side"
 (amber) at 0, N/A when null or unread. It is NOT the top line's closest signal. Never add tickers, thresholds, conditions, dollars or ids to it, here or in tests.
 Verdict (`todayVerdict`), amber first in this order: split out of band (`Split 82 / 18`), each tripped alarm by its name,
-`Dip day` / `Hot day` (ONLY `own.near` gap 0, on the dip / hot side; taps to Nearest), `N off centre`, `Split totals old`; then grey: `Alarms unread` (feed missing,
+`Dip day` / `Hot day` (ONLY `own.near` gap 0, on the dip / hot side; taps to Nearest), `N off centre`, `Split totals old`; then grey: `Own feed unread` (feed missing,
 broken, v != 1 or `made` over 30 h: `ownStale`), `1 alarm unread` / `N alarms unread`, `Holds unread`, `Nearest unread`, `Race unread` (a read
 feed with that field null), `Split unread`, `Centred unread`. The Alarms cell and sheet say both counts ("1 tripped · 1 unread").
 "Nothing to do" (green) only when every source was read and nothing is listed. Centred `unknown` (not checked) is unread on the card

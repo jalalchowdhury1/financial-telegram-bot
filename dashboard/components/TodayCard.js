@@ -44,7 +44,7 @@ export function todayVerdict(sig, own) {
     if (own?.near?.gap === 0) look.push({ text: own.near.side === 'dip' ? 'Dip day' : 'Hot day', cell: 'near' });
     if (s.centred?.off > 0) look.push({ text: `${s.centred.off} off centre`, cell: 'centred' });
     if (s.split?.totalsOld) look.push({ text: 'Split totals old', cell: 'split' });
-    if (own === null) unread.push({ text: 'Alarms unread', cell: 'alarms' });
+    if (own === null) unread.push({ text: 'Own feed unread', cell: 'alarms' });
     const n = own ? own.alarms.filter((a) => a.state === 'unread').length : 0;
     if (n) unread.push({ text: `${n} alarm${n > 1 ? 's' : ''} unread`, cell: 'alarms' });
     if (own && !own.holds) unread.push({ text: 'Holds unread', cell: 'holds' });
@@ -85,14 +85,21 @@ function Sheet({ title, head, onClose, children }) {
     );
 }
 
-const Say = ({ lines }) => lines.filter(Boolean).map((l) => <p key={l} className="v2-aa-foot">{l}</p>);
+const Say = ({ lines }) => lines.filter(Boolean).map((l, i) => <p key={i} className="v2-aa-foot">{l}</p>);
 
-export default function TodayCard({ sig, tick }) {
+export default function TodayCard({ sig, tick, bust }) {
     const [raw, setRaw] = useState(undefined);
-    useEffect(() => { getJson('/api/own').then((j) => setRaw((had) => publicOwn(j) || (had ?? null))); }, [tick]); // a failed refresh keeps what it had
+    useEffect(() => { getJson('/api/own', { bust }).then((j) => setRaw((had) => publicOwn(j) || (had ?? null))); }, [tick]); // eslint-disable-line react-hooks/exhaustive-deps -- a failed refresh keeps what it had; the refresh button busts the edge copy
+    const [, setMinute] = useState(0);
+    useEffect(() => { const t = setInterval(() => setMinute(Date.now()), 60e3); return () => clearInterval(t); }, []); // the 30 h unread mark goes on by itself
     const own = ownRead(raw);
     const [open, setOpen] = useState(null);
-    const close = () => setOpen(null);
+    const cardRef = useRef(null), shut = useRef(null);
+    const close = () => { shut.current = open; setOpen(null); };
+    useEffect(() => { // the sheet gives focus back to its opener; a verdict part gone meanwhile leaves it nowhere, so the cell takes it
+        if (open || !shut.current || (document.activeElement && document.activeElement !== document.body)) return;
+        cardRef.current?.querySelector(`.v2-tc-cell.is-${shut.current}`)?.focus();
+    }, [open]);
     const v = todayVerdict(sig, own);
     const s = sig || {}, near = nearText(own?.near), held = holdsText(own?.holds);
     const tripped = own ? own.alarms.filter((a) => a.state === 'tripped').length : 0;
@@ -109,12 +116,12 @@ export default function TodayCard({ sig, tick }) {
     ];
 
     return (
-        <div className={`v2-tc${v?.quiet ? ' is-quiet' : v?.parts.some((p) => p.tone === 'warn') ? ' is-warn' : ''}`} role="group" aria-label="Today">
+        <div ref={cardRef} className={`v2-tc${v?.quiet ? ' is-quiet' : v?.parts.some((p) => p.tone === 'warn') ? ' is-warn' : ''}`} role="group" aria-label="Today">
             <span className="v2-tc-verdict">
                 <i className="v2-today-dot" aria-hidden="true" />
                 {!v ? <span className="v2-tc-v">…</span> : v.quiet ? <span className="v2-tc-v">Nothing to do</span>
-                    : v.parts.map((p) => (
-                        <button key={p.text} type="button" className={`v2-tc-v is-${p.tone}`} onClick={() => (p.cell === 'centred' ? jumpToCard('Indicators') : setOpen(p.cell))}>{p.text}</button>
+                    : v.parts.map((p, i) => (
+                        <button key={i} type="button" className={`v2-tc-v is-${p.tone}`} onClick={() => (p.cell === 'centred' ? jumpToCard('Indicators') : setOpen(p.cell))}>{p.text}</button>
                     ))}
             </span>
             <span className="v2-tc-cells">
@@ -144,7 +151,7 @@ export default function TodayCard({ sig, tick }) {
                     {s.split && (
                         <>
                             <div className="v2-sh-row"><span>Target</span><span>{s.split.target} / {100 - s.split.target}</span></div>
-                            <div className="v2-sh-row"><span>Fine zone</span><span>Main {s.split.target - s.split.band} to {s.split.target + s.split.band}</span></div>
+                            <div className="v2-sh-row"><span>Fine zone</span><span>Main above {s.split.target - s.split.band} and below {s.split.target + s.split.band}</span></div>
                             <div className="v2-sh-row"><span>As of</span><span>{day(s.split.asOf)}</span></div>
                         </>
                     )}
@@ -160,7 +167,9 @@ export default function TodayCard({ sig, tick }) {
                     {own ? own.alarms.map((a) => (
                         <div key={a.id} className={`v2-sh-row v2-tc-row is-${a.state}`}><span>{a.name}</span><span><b>{a.state === 'ok' ? 'quiet' : a.state}</b>{a.note}</span></div>
                     )) : null}
-                    <Say lines={own ? ['Checked each morning on what you own.'] : ['The morning check could not be read.', 'Missing, broken or over 30 h old.']} />
+                    <Say lines={own ? ['Checked each morning on what you own.', ...(own.alarms.some((a) => a.id === 'dip' && a.state === 'tripped')
+                        ? ['Dip engine: the dip buys added up to a loss.', 'Normal only in a crash like 2001 or 2008.', 'Stays lit about 2 months after.'] : [])]
+                        : ['The morning check could not be read.', 'Missing, broken or over 30 h old.']} />
                 </Sheet>
             )}
             {open === 'race' && (
