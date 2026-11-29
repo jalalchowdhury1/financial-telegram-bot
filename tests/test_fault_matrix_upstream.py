@@ -168,3 +168,26 @@ class Spy3yMissingCarriesWhy(unittest.TestCase):
             ok, msg = fault_matrix.spy_3y_agrees()
         self.assertFalse(ok)
         self.assertIn("why: 3Y from Nasdaq unavailable: bars do not line up", msg)
+
+
+class AlertIsHtmlSafe(unittest.TestCase):
+    """Red team 28 Nov #10: '<urlopen error ...>' went raw into the HTML alert; Telegram 400'd it."""
+
+    def test_every_interpolated_message_is_escaped(self):
+        sent = []
+        err = "no answer (<urlopen error timed out>)"
+        with mock.patch.object(fault_matrix, "CASES", [("spy", "", "live")]), \
+                mock.patch.object(fault_matrix, "check", return_value=(False, err, 1.0)), \
+                mock.patch.object(fault_matrix, "spy_3y_agrees", return_value=(False, "<x1> 3y")), \
+                mock.patch.object(fault_matrix, "sheets_3y_agree", return_value=[(False, "<x2> sheet")]), \
+                mock.patch.object(fault_matrix, "signals_agree", return_value=[(False, "<x3> sig")]), \
+                mock.patch.object(fault_matrix, "fred_extras_agree", return_value=[(False, "<x4> fred")]), \
+                mock.patch.object(fault_matrix.time, "sleep"), \
+                mock.patch.object(fault_matrix, "send", side_effect=lambda t, quiet=False: sent.append(t)), \
+                mock.patch.object(sys, "argv", ["fault_matrix.py"]), \
+                mock.patch("sys.stdout", new_callable=io.StringIO):
+            fault_matrix.main()
+        self.assertEqual(len(sent), 1)
+        for raw in ("<urlopen", "<x1>", "<x2>", "<x3>", "<x4>"):
+            self.assertNotIn(raw, sent[0])
+        self.assertIn("&lt;urlopen error timed out&gt;", sent[0])

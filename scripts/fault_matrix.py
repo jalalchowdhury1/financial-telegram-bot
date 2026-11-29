@@ -16,6 +16,7 @@ Each case expects one of:
   none  — every tier off: no numbers at all (Unavailable / N/A / HTTP 5xx)
   any   — live or copy (a later live tier may or may not answer at night), still labelled right
 """
+import html
 import json
 import os
 import random
@@ -356,12 +357,13 @@ def main():
     print(f'=== {total - bad}/{total} passed ===')
 
     if bad and alert:
-        lines = [f'• <b>{c[0]}</b> <code>{c[1] or "normal"}</code>: {r[1][:120]}' for c, r in fails[:8]]
+        e = html.escape  # sent as HTML: a raw '<urlopen error …>' made Telegram drop the alert (red team 28 Nov)
+        lines = [f'• <b>{e(c[0])}</b> <code>{e(c[1] or "normal")}</code>: {e(r[1][:120])}' for c, r in fails[:8]]
         if not ok3:
-            lines.append(f'• <b>spy 3Y</b>: {msg3}')
-        lines += [f'• <b>sheet 3Y</b>: {m}' for m in sheet_bad]
-        lines += [f'• <b>signals</b>: {m}' for m in signal_bad]
-        lines += [f'• <b>FRED-down extras</b>: {m}' for m in extra_bad]
+            lines.append(f'• <b>spy 3Y</b>: {e(msg3)}')
+        lines += [f'• <b>sheet 3Y</b>: {e(m)}' for m in sheet_bad]
+        lines += [f'• <b>signals</b>: {e(m)}' for m in signal_bad]
+        lines += [f'• <b>FRED-down extras</b>: {e(m)}' for m in extra_bad]
         # The 01:40 catch-up re-runs only after a failed 21:40, which already rang: post quietly.
         send(f'⚠️ <b>Dashboard backup · {bad}/{total} failed</b>\n' + '\n'.join(lines)
              + '\n<blockquote><i>scripts/fault_matrix.py · nightly · run it again to recheck</i></blockquote>',
