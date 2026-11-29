@@ -355,6 +355,16 @@ def test_main_reports_a_failed_run_to_the_alert_thread(monkeypatch, tmp_path):
     assert rc != 0 and len(sent) == 1 and "FAILED" in sent[0] and "yfinance" in sent[0]
 
 
+def test_failed_run_alert_is_html_safe(monkeypatch, tmp_path):
+    # Red team 28 Nov #5: the alert goes out as HTML; a raw '<' ("20 bars < 5000") made Telegram 400 it.
+    monkeypatch.setattr(rb, "STATE_DIR", str(tmp_path))
+    sent = []
+    monkeypatch.setattr(rb, "send_alert", lambda text: sent.append(text) or True)
+    monkeypatch.setattr(rb, "fetch_qqq_closes", lambda: ([f"d{i}" for i in range(20)], [1.0] * 20))
+    assert rb.main(["rubber_band.py", "run", "--no-publish"]) == 1
+    assert len(sent) == 1 and "<" not in sent[0] and "&lt;" in sent[0]
+
+
 def test_defensive_summary_reads_trigger_state(tmp_path):
     assert rb.defensive_summary(str(tmp_path / "missing.json")) is None
     p = tmp_path / "defensive.json"

@@ -27,6 +27,7 @@ CLI:
     python scripts/rubber_band.py show FILE
 """
 import bisect
+import html
 import json
 import math
 import os
@@ -746,7 +747,7 @@ def main(argv):
                 publish="--no-publish" not in argv, alert="--no-alert" not in argv)
             return 0
         except Exception as e:                   # noqa: BLE001 — a silent nightly failure is the worst outcome
-            msg = f"🪢 rubber-band run FAILED: {type(e).__name__}: {str(e)[:300]}"
+            msg = f"🪢 rubber-band run FAILED: {type(e).__name__}: {html.escape(str(e)[:300])}"  # sent as HTML
             print(msg)
             if "--no-alert" not in argv:
                 send_alert(msg)
