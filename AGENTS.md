@@ -278,11 +278,14 @@ watch's own tripwires and come from the feed, never hard-coded). The runner line
 **Backup numbers + push route (29 Nov):** own.json may carry `"src": "backup"` (Composer could not be read, the numbers are the
 job's own engine's); `publicOwn` relays exactly `'backup'`, anything else reads `src: null` (never fails the feed). On such a day the
 Alarms and Race sheet subtitles end ` · backup numbers` and the Alarms sheet adds one foot line. The Mac can also `POST /api/own` the same
-JSON with header `x-own-key` = env `OWN_PUSH_KEY` (server only, 32+ chars; unset, short or wrong = bare 401; over 64 KB = 413; fails
-`publicOwn` = 422; older `made` than the stored copy = 409; KV down = 503; else 200 `{ ok, made }`). The cleaned copy lives in KV
-`ftb:lg:own-push`. GET order: the gist first; the pushed copy is served instead (`_meta.source: 'push'`, same `ownStale` grading, so
-the `own` freshness item reads `made` either way) when the gist fails or is older; neither = the old last-good path through `serve`.
-`?_fail=push` skips the pushed copy in fault tests.
+JSON with header `x-own-key` = env `OWN_PUSH_KEY` (server only, 32+ chars; unset, short or wrong = bare 401, before the body or the
+store is touched; over 64 KB = 413; fails `publicOwn` or stamped 5+ min ahead = 422; KV unreadable or unwritable = 503; older `made`
+than the stored copy = 409; else 200 `{ ok, made }`). The cleaned copy lives in KV `ftb:lg:own-push`. GET order: the gist first; the
+pushed copy is read only when the gist fails or its copy is 23 h old (so a healthy morning costs no KV read), and is served
+(`_meta.source: 'push'`, same `ownStale` grading, so the `own` freshness item reads `made` either way) when it is newer than the gist's,
+or, with no gist, when it is inside the 30 h rule and no older than `serve`'s last-good copy (/tmp, then KV). Otherwise the gist's
+error is thrown and `serve` answers from last-good: a stale or older pushed copy is never served as live (red team 29 Nov). `?_fail=push` skips the pushed copy in fault tests. Rotate the key: new value into Vercel
+`OWN_PUSH_KEY` (production) + redeploy, then the same value into the Mac's `~/.config/own-watch/push.key` (mode 600).
 
 ---
 

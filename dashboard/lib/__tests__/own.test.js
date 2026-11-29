@@ -7,7 +7,7 @@
 import fs from 'fs';
 import { publicOwn, validateOwn } from '../own';
 import { ownItem, ownStale } from '../servedFreshness';
-import { saveLastGood } from '../store';
+import { saveLastGood, loadLastGood } from '../store';
 import { todayVerdict, ownRead, nearText, holdsText } from '../../components/TodayCard';
 import { strikes, holdStats, mixOf, closest, dipStats, liveFrom } from '../../components/TodayCharts';
 import { GET, POST } from '../../app/api/own/route';
@@ -381,12 +381,16 @@ describe('/api/own', () => {
 
 describe('POST /api/own: the Mac\'s second way in (a gist outage or a broken gh login never leaves the card stale)', () => {
     const KEY = 'k'.repeat(40), env = { ...process.env };
-    let kv, gist;
+    let kv, gist, readDown;
+    const LG = '/tmp/lg-own.json', keptLG = fs.existsSync(LG) ? fs.readFileSync(LG, 'utf8') : null;
+    afterAll(() => { if (keptLG) fs.writeFileSync(LG, keptLG); else if (fs.existsSync(LG)) fs.unlinkSync(LG); });
     beforeEach(() => {
         Object.assign(process.env, { OWN_PUSH_KEY: KEY, KV_REST_API_URL: 'https://kv.test', KV_REST_API_TOKEN: 't' });
-        kv = new Map(); gist = { status: 500, body: {} };
+        kv = new Map(); gist = { status: 500, body: {} }; readDown = false;
+        if (fs.existsSync(LG)) fs.unlinkSync(LG);
         global.fetch = jest.fn(async (url, init = {}) => {
             const [, op, k] = String(url).match(/^https:\/\/kv\.test\/(get|set)\/(.+)$/) || [];
+            if (op === 'get' && readDown) return { ok: false, status: 500, json: async () => ({}) };
             if (op === 'set') kv.set(decodeURIComponent(k), init.body);
             if (op) return { ok: true, json: async () => ({ result: op === 'get' ? kv.get(decodeURIComponent(k)) ?? null : 'OK' }) };
             return { ok: gist.status === 200, status: gist.status, json: async () => gist.body };
@@ -405,6 +409,7 @@ describe('POST /api/own: the Mac\'s second way in (a gist outage or a broken gh 
             expect(r.status).toBe(401);
             expect(await r.text()).toBe('');
             expect(kv.size).toBe(0);
+            expect(global.fetch).not.toHaveBeenCalled();   // refused before the body, the store or anything billed
         });
     it('a body over 64 KB → 413', async () => {
         expect((await post(JSON.stringify(feed(0)).padEnd(65537, ' '))).status).toBe(413);
@@ -437,18 +442,70 @@ describe('POST /api/own: the Mac\'s second way in (a gist outage or a broken gh 
         const b = await get();
         expect(b).toMatchObject({ src: 'backup', _meta: { source: 'push', stale: false } });
         expect(ownItem(b).servedAgeH).toBeLessThan(1);
+    });
+    // red team 29 Nov: with the gist down, a 60 h pushed copy was served as live over the 20 h copy the route had kept, and overwrote it
+    it('GET, no fault switch: gist down + a stale pushed copy → the fresher last-good copy, which stays', async () => {
+        const kept = publicOwn(feed(20));
+        saveLastGood('own', kept);
+        kv.set('ftb:lg:own-push', JSON.stringify({ data: publicOwn(feed(60)), savedAt: ago(60) }));
+        const b = await get('');
+        expect(b.made).toBe(kept.made);
+        expect(b._meta.source).not.toBe('push');
+        expect(loadLastGood('own').data.made).toBe(kept.made);
+    });
+    it('GET, no fault switch: gist down + yesterday\'s pushed copy (still inside 30 h) never beats today\'s last-good copy', async () => {
+        const kept = publicOwn(feed(2));
+        saveLastGood('own', kept);
+        await post(feed(26));
+        const b = await get('');
+        expect(b.made).toBe(kept.made);
+        expect(b._meta.source).not.toBe('push');
+        expect(loadLastGood('own').data.made).toBe(kept.made);
+    });
+    it('GET, a cold instance (no /tmp copy): the durable last-good copy is compared the same way', async () => {
+        const kept = publicOwn(feed(2));
+        kv.set('ftb:lg:own', JSON.stringify({ data: kept, savedAt: ago(2) }));
+        await post(feed(26));
+        expect((await get('')).made).toBe(kept.made);
+    });
+    it('GET: gist down + the pushed copy is the same run as the last-good copy → the pushed copy, not flagged', async () => {
+        const f = feed(2);
+        saveLastGood('own', publicOwn(f));
+        await post(f);
+        expect(await get('')).toMatchObject({ made: f.made, _meta: { source: 'push', stale: false } });
+    });
+    it('GET: gist down + only a stale pushed copy → unread, never old alarms as live', async () => {
         kv.set('ftb:lg:own-push', JSON.stringify({ data: publicOwn(feed(40)), savedAt: ago(40) }));
         const old = await get();
-        expect(old._meta).toMatchObject({ source: 'push', stale: true, hasErrors: true });
+        expect(old._meta.source).toBe('Unavailable');
         expect(ownRead(publicOwn(old))).toBeNull();
     });
-    it('GET: a pushed copy newer than the gist wins; an older one does not', async () => {
-        gist = { status: 200, body: feed(2) };
+    it('GET: a gist copy a day old looks at the pushed copy: a newer one wins, an older one does not', async () => {
+        gist = { status: 200, body: feed(24) };
         await post(feed(1));
         expect((await get())._meta.source).toBe('push');
         kv.clear();
-        await post(feed(3));
+        await post(feed(26));
         expect((await get())._meta.source).toBe('gist');
+    });
+    it('GET: a gist copy from this morning never costs a store read', async () => {
+        gist = { status: 200, body: feed(2) };
+        await post(feed(1));
+        global.fetch.mockClear();
+        expect((await get())._meta.source).toBe('gist');
+        expect(global.fetch.mock.calls.filter(([u]) => String(u).includes('own-push'))).toEqual([]);
+    });
+    it('POST: the store cannot be read → 503, the stored copy stays (an outage is never "nothing stored")', async () => {
+        const newer = feed(1);
+        expect((await post(newer)).status).toBe(200);
+        readDown = true;
+        expect((await post(feed(2))).status).toBe(503);
+        expect(JSON.parse(kv.get('ftb:lg:own-push')).data.made).toBe(newer.made);
+    });
+    it('POST: stamped more than 5 min ahead → 422 (it would outrank every later run); a clock a little fast is fine', async () => {
+        expect((await post(feed(-0.5))).status).toBe(422);
+        expect(kv.size).toBe(0);
+        expect((await post(feed(-0.05))).status).toBe(200);
     });
     it('GET: a gist that fails the allow-list → the pushed copy', async () => {
         gist = { status: 200, body: feed(0, { v: 2 }) };
