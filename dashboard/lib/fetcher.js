@@ -11,7 +11,10 @@ export const maskUrl = (url) => String(url).replace(/([?&](?:api_key|apikey|toke
 export async function proxyFetch(url, options = {}) {
     const { timeout = 8000, ...fetchOptions } = options;
     const controller = new AbortController();
+    // Left running after the headers: a body that stalls is aborted too (red team 28 Nov).
+    // Aborting an already-read response is a no-op; unref so it never holds the process open.
     const timer = setTimeout(() => controller.abort(), timeout);
+    timer.unref?.();
 
     const finalOptions = {
         ...fetchOptions,
@@ -25,7 +28,6 @@ export async function proxyFetch(url, options = {}) {
 
     try {
         const response = await fetch(url, finalOptions);
-        clearTimeout(timer);
 
         if (!response.ok) {
             throw new Error(`Fetch failed for ${maskUrl(url)}: ${response.status} ${response.statusText}`);

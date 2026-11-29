@@ -2,7 +2,7 @@
  * proxyFetch error messages reach public `_meta.messages`, so a key in the URL
  * (e.g. FRED api_key in /api/fear-greed) must never appear in them.
  */
-import { maskUrl, proxyFetch } from '../fetcher';
+import { maskUrl, proxyFetch, fetchJson } from '../fetcher';
 
 describe('maskUrl', () => {
     test('masks api_key / apikey / token / key params, keeps the rest', () => {
@@ -33,5 +33,18 @@ describe('proxyFetch error messages', () => {
         const err = await proxyFetch('https://x/q?api_key=SECRETKEY', { timeout: 5 }).catch((e) => e);
         expect(err.message).toContain('timed out');
         expect(err.message).not.toContain('SECRETKEY');
+    });
+
+    test('the timeout still runs while the body is read: headers then a stall rejects (red team 28 Nov #9)', async () => {
+        // A body that never ends, like undici's: it only settles when the request is aborted.
+        global.fetch = jest.fn(async (u, { signal }) => ({
+            ok: true,
+            json: () => new Promise((_, reject) => signal.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })))),
+        }));
+        const err = await Promise.race([
+            fetchJson('https://x/stall', { timeout: 50 }).catch((e) => e),
+            new Promise((r) => setTimeout(() => r('still pending'), 1000)),
+        ]);
+        expect(err).toBeInstanceOf(Error);
     });
 });
