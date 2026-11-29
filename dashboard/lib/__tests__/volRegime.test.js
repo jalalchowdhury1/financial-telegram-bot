@@ -219,6 +219,11 @@ describe('vixDay (What moved strip)', () => {
         expect(vixDay(s, { value: 16.2, date: '2026-09-25' }).live).toBe(false);
         expect(vixDay(s, { value: -1, date: '2026-09-28' }).live).toBe(false);
     });
+    test('a close several sessions before the quote is not "since the last close" (red team 28 Nov #7)', () => {
+        const lag = ser([['2026-11-18', 14.5], ['2026-11-19', 15]]);
+        expect(vixDay(lag, { value: 19, date: '2026-11-24' })).toBeNull();
+        expect(vixDay(lag, { value: 19, date: '2026-11-20' })).toMatchObject({ value: 19, prev: 15, prevDate: '2026-11-19' });
+    });
     test('σ from the series once it has 20 moves; null with nothing to compare', () => {
         const long = ser(Array.from({ length: 30 }, (_, i) => [`2026-08-${String(i + 1).padStart(2, '0')}`, i % 2 ? 22 : 20]));
         expect(vixDay(long, null).sigma).toBeCloseTo(9.54, 1);

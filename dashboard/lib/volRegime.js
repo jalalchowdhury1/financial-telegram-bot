@@ -16,6 +16,7 @@
  */
 import { defaultKv } from './factorStore';
 import { sigmaOf, SIGMA_WINDOW } from './whatMoved';
+import { latestCompletedSessionDate, etWallToMs } from './marketClock';
 
 export const CURVE_TENORS = [
     { tenor: '9D', index: 'VIX9D' },
@@ -112,7 +113,8 @@ export function expectedMovePct(ivPct, days = 5) {
 /**
  * VIX since its last close, for the "What moved" strip (lib/whatMoved.js): today's level —
  * the live intraday quote when it is newer than the last close — against the last daily
- * close BEFORE it. Same cascaded series as the table (CBOE → CNBC → FRED → Yahoo), so it
+ * close BEFORE it, which must be the session right before (a lagging series is no "since
+ * the last close", red team 28 Nov). Same cascaded series as the table (CBOE → CNBC → FRED → Yahoo), so it
  * inherits every backup. σ = the series' own daily % moves (last 60). null when there is
  * no earlier close to compare with.
  */
@@ -125,7 +127,7 @@ export function vixDay(series, live) {
         : { value: last.value, asOf: last.date, live: false };
     const prior = s.filter((p) => p.date < cur.asOf);
     const prev = prior[prior.length - 1];
-    if (!prev) return null;
+    if (!prev || prev.date < latestCompletedSessionDate(etWallToMs(cur.asOf, 0))) return null; // = the session before cur
     return {
         value: round(cur.value, 2),
         asOf: cur.asOf,
