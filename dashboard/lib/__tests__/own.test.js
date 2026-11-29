@@ -9,7 +9,7 @@ import { publicOwn, validateOwn } from '../own';
 import { ownItem, ownStale } from '../servedFreshness';
 import { saveLastGood } from '../store';
 import { todayVerdict, ownRead, nearText, holdsText } from '../../components/TodayCard';
-import { strikes, holdStats, closest, dipStats, liveFrom } from '../../components/TodayCharts';
+import { strikes, holdStats, mixOf, closest, dipStats, liveFrom } from '../../components/TodayCharts';
 import { GET } from '../../app/api/own/route';
 import { CDN_POLICY, cacheHeaders, DEGRADED_MAX_AGE } from '../cdn';
 import fixture from './own.fixture.json';
@@ -18,13 +18,17 @@ import withCharts from './own.charts.fixture.json';
 const NOW = Date.parse('2026-11-28T12:00:00Z');
 
 describe('publicOwn: the allow-list', () => {
-    it('keeps the contract fixture as is (no charts block: charts null)', () => expect(publicOwn(fixture, NOW)).toEqual({ ...fixture, charts: null }));
+    it('keeps the contract fixture as is, charts and all (the morning job wrote it: ~/.local/bin/test_own_watch.py builds the same file)', () => {
+        expect(publicOwn(fixture, NOW)).toEqual(fixture);
+        expect(Object.keys(fixture.charts)).toEqual(['cal', 'live', 'holds', 'rules', 'near', 'on', 'dips', 'slide', 'fall', 'book', 'race']);
+        expect(publicOwn({ ...fixture, charts: undefined }, NOW).charts).toBeNull();
+    });
     it('drops every field it does not know, at every level', () => {
         const junk = { ...fixture, sid: 'ABCDEF123', dollars: 123456, conditions: ['AAA RSI(10) < 30'],
             alarms: fixture.alarms.map((a) => ({ ...a, threshold: 30, ticker: 'AAA' })),
             race: { ...fixture.race, symphony: 'xyz', rows: fixture.race.rows.map((r) => ({ ...r, sid: 'abc', usd: 99 })) } };
         const out = publicOwn(junk, NOW);
-        expect(out).toEqual({ ...fixture, charts: null });
+        expect(out).toEqual(fixture);
         expect(JSON.stringify(out)).not.toMatch(/"sid"|dollars|conditions|threshold|ticker|symphony|usd|AAA|ABCDEF/);
     });
     it.each([
@@ -200,6 +204,14 @@ describe('the pop-ups\' derived stats', () => {
         expect(holdStats({ kinds: ['stocks', 'bonds', 'cash'], pct }, cal)).toEqual({ since: '2026-11-26', n: 2, held: [['stocks', 2], ['bonds', 4], ['cash', 3]], switches: 3 });
         expect(holdStats({ kinds: ['cash'], pct: cal.map(() => [100]) }, cal)).toEqual({ since: '2026-11-20', n: 6, held: [['cash', 6]], switches: 0 });
     });
+    it('mixOf: a day reads biggest first, and equal shares keep the order the card shows', () => {
+        const h = { kinds: ['stocks', 'cash', 'fear', 'bonds'], pct: [[50, 50, 0, 0], [0, 50, 0, 50], [0, 30, 70, 0]] };
+        const card = [{ kind: 'bonds', pct: 50 }, { kind: 'cash', pct: 50 }];
+        expect(mixOf(h, 1, card)).toEqual([['bonds', 50], ['cash', 50]]);   // today: the card says Bonds 50 · Cash 50
+        expect(mixOf(h, 0, card)).toEqual([['cash', 50], ['stocks', 50]]);  // a kind on the card comes before one that is not
+        expect(mixOf(h, 2, card)).toEqual([['fear', 70], ['cash', 30]]);
+        expect(mixOf(h, 0, null)).toEqual([['stocks', 50], ['cash', 50]]);  // no card order: the lanes' order
+    });
     it('closest: the smallest gap in the window, the latest day on a tie, null days skipped', () => {
         expect(closest([5, null, 2.1, 3, 2.1, 9], cal)).toEqual({ gap: 2.1, date: '2026-11-26' });
         expect(closest([null, null, null, null, null, 0], cal)).toEqual({ gap: 0, date: '2026-11-27' });
@@ -322,7 +334,8 @@ describe('/api/own', () => {
     it('junk fields in the gist never reach the site', async () => {
         answer(200, { ...fresh, sid: 'SECRET1', alarms: fresh.alarms.map((a) => ({ ...a, line: 'AAA RSI(10) < 30' })) });
         const b = await call('?_fail=none,tmplg');
-        expect(JSON.stringify(b)).not.toMatch(/SECRET1|AAA|"line"|"sid"/);
+        expect(JSON.stringify(b)).not.toMatch(/SECRET1|AAA|"sid"/);
+        expect(JSON.stringify(b.alarms)).not.toMatch(/"line"/);   // charts.slide and charts.fall carry the watch's own tripwire under that name, as a number
     });
     it('an old feed is relayed flagged stale (the card reads it as unread)', async () => {
         answer(200, { ...fixture, made: '2026-01-02T06:25:00-05:00', asof: '2026-01-01' });

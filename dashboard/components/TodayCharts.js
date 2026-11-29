@@ -22,6 +22,11 @@ export function holdStats(h, cal) {
     while (i > 0 && same(h.pct[i - 1], h.pct[n - 1])) i--;
     return { since: cal[i], n: n - i, held: h.kinds.map((k, j) => [k, h.pct.filter((p) => p[j] > 0).length]), switches: h.pct.filter((p, j) => j && !same(p, h.pct[j - 1])).length };
 }
+/** One day's mix, biggest first; equal shares keep the order the card shows (today's `holds`), then the lanes' order. */
+export function mixOf(h, k, holds) {
+    const rank = (kd) => { const i = (holds || []).findIndex((x) => x.kind === kd); return i < 0 ? 9 : i; };
+    return h.kinds.map((kd, j) => [kd, h.pct[k][j]]).filter((x) => x[1]).sort((a, b) => b[1] - a[1] || rank(a[0]) - rank(b[0]));
+}
 /** The smallest gap in the window (the latest day on a tie); null days skipped. */
 export const closest = (gap, cal) => gap.reduce((b, g, i) => (g !== null && (!b || g <= b.gap) ? { gap: g, date: cal[i] } : b), null);
 export const dipStats = (dips) => ({ won: dips.filter((d) => d[1] > 0).length, n: dips.length, total: r1(dips.reduce((t, d) => t + d[1], 0)), last: dips[dips.length - 1][0] });
@@ -155,7 +160,7 @@ export function HoldsCharts({ holds, charts: c }) {
                 </div>
             )}
             <Cap>Held, last {n} closes</Cap>
-            <div className="v2-tcc-read">{day(cal[k])} · {h.kinds.map((kd, j) => (h.pct[k][j] ? `${KIND[kd]} ${h.pct[k][j]}` : null)).filter(Boolean).join(' · ')}</div>
+            <div className="v2-tcc-read">{day(cal[k])} · {mixOf(h, k, holds).map(([kd, p]) => `${KIND[kd]} ${p}`).join(' · ')}</div>
             <div className="v2-tcc-lanes">
                 <div className="v2-tcc-lanenames">{h.kinds.map((kd, j) => <span key={kd} className={now[j] ? 'is-lit' : ''}>{KIND[kd]}</span>)}</div>
                 <div className="v2-tcc-box" {...on}>
@@ -198,13 +203,13 @@ const DIP_WHY = ['Dip engine: the dip buys added up to a loss.', 'Normal only in
 export function AlarmCharts({ alarms, charts: c }) {
     const [open, setOpen] = useState(() => alarms.filter((a) => a.state === 'tripped').map((a) => a.id));
     const { cal } = c, n = cal?.length;
-    const from = liveFrom(c), lv = { from, fromTag: c.live && `live ${day(c.live)}` };
+    const from = liveFrom(c), lv = { from, fromTag: c.live && `counted from ${day(c.live)}` };
     const body = (a) => {
         const warn = a.state === 'tripped', pips = <Pips n={strikes(a.note)} />;
         if (a.id === 'ballast1' && c.slide) {
             const s = c.slide;
             return [<Plot key="p" {...lv} warn={warn} vals={s.r6} lo={span(s.r6, [s.line, 0])[0]} hi={span(s.r6, [s.line, 0])[1]} lines={[{ v: 0 }, { v: s.line, tag: `${sg(s.line, 0)}%`, dash: true }]}
-                label={`Ballast 6-month return over the last ${n} closes, tripwire ${s.line}%`} say={(i) => (s.r6[i] === null ? `${day(cal[i])} · not read` : `${day(cal[i])} · 6 months ${sg(s.r6[i], 0)}%`)} />,
+                label={`Ballast 6-month return over the last ${n} closes, tripwire ${s.line}%`} say={(i) => (s.r6[i] === null ? `${day(cal[i])} · not read` : `${day(cal[i])} · 6 months ${sg(s.r6[i])}%`)} />,
                 s.r12 !== null && <Row key="r" k="12 months" v={`${sg(s.r12, 0)}% · line ${sg(s.line12, 0)}%`} />,
                 [`Trips when the ballast is down ${-s.line}%+ in 6 months or ${-s.line12}%+ in 12.`]];
         }
@@ -225,8 +230,8 @@ export function AlarmCharts({ alarms, charts: c }) {
         if (a.id === 'dip' && c.dips) {
             const v = c.dips.map((x) => x[1]), st = dipStats(c.dips);
             return [<Plot key="p" warn={warn} bars vals={v} lo={Math.min(0, ...v) * 1.08} hi={Math.max(0, ...v) * 1.08 || 1} lines={[{ v: 0 }]}
-                label={`The last ${st.n} dip days, what each dip buy made the next day: ${st.won} won, total ${sg(st.total, 0)} points`} say={(i) => `${day(c.dips[i][0])} · ${sg(v[i])}`} />,
-                <Row key="w" k="Won" v={`${st.won} of ${st.n}`} />, <Row key="t" k="Total" v={`${sg(st.total, 0)} pts`} />, <Row key="l" k="Last dip day" v={day(st.last)} />,
+                label={`The last ${st.n} dip days, what each dip buy made the next day: ${st.won} won, total ${sg(st.total)} points`} say={(i) => `${day(c.dips[i][0])} · ${sg(v[i])}`} />,
+                <Row key="w" k="Won" v={`${st.won} of ${st.n}`} />, <Row key="t" k="Total" v={`${sg(st.total)} pts`} />, <Row key="l" k="Last dip day" v={day(st.last)} />,
                 DIP_WHY];
         }
         return null;
