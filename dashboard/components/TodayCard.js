@@ -108,6 +108,7 @@ export default function TodayCard({ sig, tick, bust }) {
     const ahead = own?.race ? own.race.rows.filter((r) => r.vs > 0).length : 0;
     const wait = (x) => (x === undefined ? '…' : 'N/A');
     const ch = own?.charts || {};
+    const bk = own?.src === 'backup' ? ' · backup numbers' : '';
 
     const cells = [
         { k: 'holds', label: 'Holds', value: held || (own === undefined ? '…' : 'N/A') },
@@ -183,17 +184,17 @@ export default function TodayCard({ sig, tick, bust }) {
                 </Sheet>
             )}
             {open === 'alarms' && (
-                <Sheet title="Alarms" head={own ? `${tripped ? `${tripped} tripped` : `${own.alarms.length - unreadN} quiet`}${unreadN ? ` · ${unreadN} unread` : ''} · as of ${day(own.asof)}` : 'Unread'} onClose={close}>
+                <Sheet title="Alarms" head={own ? `${tripped ? `${tripped} tripped` : `${own.alarms.length - unreadN} quiet`}${unreadN ? ` · ${unreadN} unread` : ''} · as of ${day(own.asof)}${bk}` : 'Unread'} onClose={close}>
                     {own && (ch.slide || ch.fall || ch.book || ch.dips) ? <AlarmCharts alarms={own.alarms} charts={ch} /> : own ? own.alarms.map((a) => (
                         <div key={a.id} className={`v2-sh-row v2-tc-row is-${a.state}`}><span>{a.name}</span><span><b>{a.state === 'ok' ? 'quiet' : a.state}</b>{a.note}</span></div>
                     )) : null}
-                    <Say lines={own ? ['Checked each morning on what you own.', ...(!ch.dips && own.alarms.some((a) => a.id === 'dip' && a.state === 'tripped')
+                    <Say lines={own ? ['Checked each morning on what you own.', bk && 'Composer was not read today: these are our own engine\'s numbers.', ...(!ch.dips && own.alarms.some((a) => a.id === 'dip' && a.state === 'tripped')
                         ? ['Dip engine: the dip buys added up to a loss.', 'Normal only in a crash like 2001 or 2008.', 'Stays lit about 2 months after.'] : [])]
                         : ['The morning check could not be read.', 'Missing, broken or over 30 h old.']} />
                 </Sheet>
             )}
             {open === 'race' && (
-                <Sheet title="Race" head={own?.race ? `Day ${own.race.day} since ${day(own.race.start)}` : 'Not read today'} onClose={close}>
+                <Sheet title="Race" head={own?.race ? `Day ${own.race.day} since ${day(own.race.start)}${bk}` : 'Not read today'} onClose={close}>
                     {own?.race && ch.race && <RaceCharts race={own.race} asof={own.asof} charts={ch} />}
                     {own?.race && !ch.race && (
                         <>

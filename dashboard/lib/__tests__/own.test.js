@@ -19,7 +19,7 @@ const NOW = Date.parse('2026-11-28T12:00:00Z');
 
 describe('publicOwn: the allow-list', () => {
     it('keeps the contract fixture as is, charts and all (the morning job wrote it: ~/.local/bin/test_own_watch.py builds the same file)', () => {
-        expect(publicOwn(fixture, NOW)).toEqual(fixture);
+        expect(publicOwn(fixture, NOW)).toEqual({ ...fixture, src: null });
         expect(Object.keys(fixture.charts)).toEqual(['cal', 'live', 'holds', 'rules', 'near', 'on', 'dips', 'slide', 'fall', 'book', 'race']);
         expect(publicOwn({ ...fixture, charts: undefined }, NOW).charts).toBeNull();
     });
@@ -28,8 +28,12 @@ describe('publicOwn: the allow-list', () => {
             alarms: fixture.alarms.map((a) => ({ ...a, threshold: 30, ticker: 'AAA' })),
             race: { ...fixture.race, symphony: 'xyz', rows: fixture.race.rows.map((r) => ({ ...r, sid: 'abc', usd: 99 })) } };
         const out = publicOwn(junk, NOW);
-        expect(out).toEqual(fixture);
+        expect(out).toEqual({ ...fixture, src: null });
         expect(JSON.stringify(out)).not.toMatch(/"sid"|dollars|conditions|threshold|ticker|symphony|usd|AAA|ABCDEF/);
+    });
+    it('relays src only as the exact word backup (the job\'s own engine stood in for Composer); anything else reads null, never fails the feed', () => {
+        expect(publicOwn({ ...fixture, src: 'backup' }, NOW).src).toBe('backup');
+        for (const src of [undefined, null, 'Backup', 'backup ', 'composer', 1, true, { a: 1 }, ['backup']]) expect(publicOwn({ ...fixture, src }, NOW).src).toBeNull();
     });
     it.each([
         ['v != 1', { ...fixture, v: 2 }],

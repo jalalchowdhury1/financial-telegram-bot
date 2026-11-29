@@ -83,10 +83,10 @@ function charts(c, asof, race) {
 }
 
 /**
- * What /api/own relays, rebuilt from the allow-list (v, made, asof, holds[kind,pct], near{gap,side}, alarms[id,name,state,note], race{start,day,rows[id,name,vs,fall]}, charts),
+ * What /api/own relays, rebuilt from the allow-list (v, made, asof, holds[kind,pct], near{gap,side}, alarms[id,name,state,note], race{start,day,rows[id,name,vs,fall]}, charts, src),
  * or null when the feed is not one the card can trust. A race, holds or near that fails its checks is dropped alone (null); the feed fails on
  * anything the job cannot write: not exactly the four alarms, a name or note off the list, a race runner off the list or twice, a holds kind
- * twice, or an asof that is no calendar date or after the day it was made.
+ * twice, or an asof that is no calendar date or after the day it was made. src is 'backup' (our own engine stood in for Composer) or null.
  */
 export function publicOwn(s, now = Date.now()) {
     if (!s || s.v !== 1 || typeof s.made !== 'string' || !STAMP.test(s.made) || !(Date.parse(s.made) <= now + AHEAD_MS)) return null;
@@ -97,7 +97,7 @@ export function publicOwn(s, now = Date.now()) {
     const rows = Array.isArray(s.race?.rows) ? s.race.rows : [];
     if (!once(rows.map((x) => x?.id)) || rows.some((x) => RUNNERS[x?.id] !== x?.name)) return null;
     const r = race(s.race);
-    return { v: 1, made: s.made, asof: s.asof, holds: holds(s.holds), near: near(s.near), alarms, race: r, charts: charts(s.charts, s.asof, r) };
+    return { v: 1, made: s.made, asof: s.asof, holds: holds(s.holds), near: near(s.near), alarms, race: r, charts: charts(s.charts, s.asof, r), src: s.src === 'backup' ? 'backup' : null };
 }
 
 export const validateOwn = (s, now = Date.now()) => publicOwn(s, now) !== null;
