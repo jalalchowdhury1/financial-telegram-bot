@@ -155,7 +155,7 @@ function read(key, unit, { spy, fg, extra, vol, history }, today) {
     const moves = history?.moves || {};
     switch (key) {
         case 'spy':
-            if (!spy || spy.error) return null;
+            if (!spy || spy.error || spy._meta?.stale) return null; // as lastVisit.pickSeen
             return fromPayload({ current: spy.current, dailyChange: spy.dailyChange, history: spy.chartHistory }, unit, today);
         case 'tnx': return fromPayload(extra?.rates?.tnx, unit, today);
         case 'cl': case 'gc': case 'btc': return fromPayload(extra?.commodities?.[key], unit, today);

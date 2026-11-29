@@ -97,6 +97,17 @@ test('collectMoves: VIX σ falls back to the sheet; a stale VIX is dropped; junk
     expect(collectMoves({ spy: { error: 'x' }, fg: 'junk', extra: { rates: 5 }, vol: [], history: null }, NOW)).toEqual([]);
 });
 
+test('collectMoves: a SPY payload flagged stale is not today\'s move (red team 28 Nov #6)', () => {
+    const now = new Date('2026-11-24T16:00:00Z'); // Tue 11:00 ET
+    const f = {
+        spy: { current: 102, dailyChange: { value: 1.05, pct: 1.04 }, chartHistory: alt(30, 100, 101, '2026-11-23'), _meta: { stale: true, asOf: '2026-11-23' } },
+        vol: { vixDay: { value: 20, prev: 19, asOf: '2026-11-24', sigma: 5 } },
+    };
+    expect(collectMoves(f, now).find((x) => x.key === 'spy')).toBeUndefined();
+    delete f.spy._meta;
+    expect(collectMoves(f, now).find((x) => x.key === 'spy')).toBeDefined(); // the same payload, not flagged
+});
+
 test('collectMoves never returns more than TOP_N', () => {
     const f = feeds();
     f.extra.commodities.btc.dailyChange = { value: 5000, pct: 6 };
