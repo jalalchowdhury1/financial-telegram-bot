@@ -169,6 +169,34 @@ def test_leg_health_at_a_new_high_is_zero():
     assert m["dd_pct"] == 0.0 and m["months_underwater"] == 0
 
 
+def test_underwater_record_is_elapsed_time_not_month_boundaries():
+    # Red team 28 Nov #4: record 2021-11-01 -> 2023-02-28 (484 days, "15 months"); the current
+    # stretch from 2025-01-31 checked 2026-05-07 is 461 days but crosses 16 month boundaries.
+    from datetime import date, timedelta
+    d, dates = date(2020, 1, 1), []
+    while d <= date(2026, 5, 7):
+        if d.weekday() < 5:
+            dates.append(d.isoformat())
+        d += timedelta(days=1)
+    vals, v = [], 100.0
+    for s in dates:
+        if s <= "2021-11-01" or "2023-03-01" <= s <= "2025-01-31":
+            v += 0.1                                   # climbing to a new high
+            vals.append(v)
+        else:
+            vals.append(v - 5)                         # underwater below the last peak
+    m = rb.leg_health(dates, vals)
+    assert m["peak_date"] == "2025-01-31" and m["dd_pct"] < 0
+    leg = dict(m, name="C3", line_pct=None)
+    out = rb.colour_machines([leg])
+    assert out["colour"] != "red", out["reasons"]
+    while dates[-1] < "2026-07-15":                    # past the record's length in sessions: now it IS red
+        d += timedelta(days=1)
+        if d.weekday() < 5:
+            dates.append(d.isoformat()); vals.append(v - 5)
+    assert rb.colour_machines([dict(rb.leg_health(dates, vals), name="C3", line_pct=None)])["colour"] == "red"
+
+
 def test_monthly_lag_counts_full_months_where_a_trails_b():
     dates = ["2026-05-29", "2026-06-15", "2026-06-30", "2026-07-15", "2026-07-31", "2026-08-14", "2026-08-31", "2026-09-01"]
     a = [100, 101, 102, 103, 103, 104, 103, 103.5]       # Jun +2%, Jul +0.98%, Aug 0%

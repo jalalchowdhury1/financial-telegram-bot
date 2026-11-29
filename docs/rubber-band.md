@@ -103,7 +103,8 @@ CUSUM (never releases — one episode 1971→1995); "fast lowers the bar to 15 d
 **Machines — judged against each leg's OWN completed history** (`leg_health` now returns
 `worst_dd_prior_pct`, `longest_underwater_prior_months`, `days_before_peak`, `ret_window_pct`):
 - red: drawdown deeper than any that ever completed before the current peak; amber at 85% of it.
-- red: underwater longer than the longest completed stretch; amber at 75% (min 3 months).
+- red: underwater longer than the longest completed stretch, counted in sessions (`sessions_underwater` vs
+  `longest_underwater_prior_sessions`; months crossed a calendar boundary early, red team 28 Nov); amber at 75% (min 3 months).
 - records only judge once a leg has 250 days before its peak.
 - written lines (Main −40, C3 −54, C8-T −31) kept as red / amber within 10 pts. Only Main's line
   sits inside its own record (−51.8%); C3 (−43.8%) and C8-T (−20.3%) hit their record first.

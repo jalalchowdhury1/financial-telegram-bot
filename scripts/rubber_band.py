@@ -241,12 +241,13 @@ def leg_health(dates, vals, window=20):
     A drawdown deeper than any that ever completed, or a stretch underwater longer than any that
     ever completed, is the leg doing something it has never done."""
     peak, peak_date, peak_i, worst = -1.0, None, 0, 0.0
-    worst_prior, longest_prior = 0.0, 0
+    worst_prior, longest_prior, longest_prior_sessions = 0.0, 0, 0
     for i, (d, v) in enumerate(zip(dates, vals)):
         if v > peak:
             if peak_date is not None:                       # a new high closes the previous stretch
                 worst_prior = worst
                 longest_prior = max(longest_prior, _months_between(peak_date, dates[i - 1], i - 1 - peak_i))
+                longest_prior_sessions = max(longest_prior_sessions, i - 1 - peak_i)
             peak, peak_date, peak_i = v, d, i
         dd = v / peak - 1
         worst = min(worst, dd)
@@ -259,6 +260,8 @@ def leg_health(dates, vals, window=20):
         "worst_dd_pct": round(worst * 100, 2),
         "worst_dd_prior_pct": round(worst_prior * 100, 2),
         "longest_underwater_prior_months": longest_prior,
+        "sessions_underwater": 0 if dd_pct >= 0 else len(vals) - 1 - peak_i,   # the record test; months are display only
+        "longest_underwater_prior_sessions": longest_prior_sessions,
         "days_before_peak": peak_i,
         "first_date": dates[0],
         "ret_window_pct": round((last / vals[-1 - window] - 1) * 100, 2) if len(vals) > window else None,
@@ -324,7 +327,8 @@ def colour_machines(legs, lag_months=None, spec=SPEC):
                 worsen("amber", f"{name} is at {dd / prior:.0%} of its record drawdown ({dd:+.0f}% vs {prior:+.0f}%)")
         uw, longest = leg.get("months_underwater") or 0, leg.get("longest_underwater_prior_months")
         if enough and longest:
-            if uw > longest:
+            uw_s, longest_s = leg.get("sessions_underwater"), leg.get("longest_underwater_prior_sessions")
+            if (uw_s > longest_s) if uw_s is not None and longest_s else uw > longest:
                 worsen("red", f"{name} has been underwater {uw} months — longer than ever before ({longest})")
             elif uw >= max(3, math.ceil(longest * m["underwater_amber_frac"])):
                 worsen("amber", f"{name} has been underwater {uw} months (record {longest})")
