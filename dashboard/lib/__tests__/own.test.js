@@ -10,7 +10,7 @@ import { ownItem, ownStale } from '../servedFreshness';
 import { saveLastGood } from '../store';
 import { todayVerdict, ownRead, nearText, holdsText } from '../../components/TodayCard';
 import { strikes, holdStats, mixOf, closest, dipStats, liveFrom } from '../../components/TodayCharts';
-import { GET } from '../../app/api/own/route';
+import { GET, POST } from '../../app/api/own/route';
 import { CDN_POLICY, cacheHeaders, DEGRADED_MAX_AGE } from '../cdn';
 import fixture from './own.fixture.json';
 import withCharts from './own.charts.fixture.json';
@@ -376,5 +376,93 @@ describe('/api/own', () => {
     it('gist down and no copy → unread, never a throw', async () => {
         answer(500, {});
         expect(await call('?_fail=gist,lastgood')).toMatchObject({ made: null, alarms: [] });
+    });
+});
+
+describe('POST /api/own: the Mac\'s second way in (a gist outage or a broken gh login never leaves the card stale)', () => {
+    const KEY = 'k'.repeat(40), env = { ...process.env };
+    let kv, gist;
+    beforeEach(() => {
+        Object.assign(process.env, { OWN_PUSH_KEY: KEY, KV_REST_API_URL: 'https://kv.test', KV_REST_API_TOKEN: 't' });
+        kv = new Map(); gist = { status: 500, body: {} };
+        global.fetch = jest.fn(async (url, init = {}) => {
+            const [, op, k] = String(url).match(/^https:\/\/kv\.test\/(get|set)\/(.+)$/) || [];
+            if (op === 'set') kv.set(decodeURIComponent(k), init.body);
+            if (op) return { ok: true, json: async () => ({ result: op === 'get' ? kv.get(decodeURIComponent(k)) ?? null : 'OK' }) };
+            return { ok: gist.status === 200, status: gist.status, json: async () => gist.body };
+        });
+    });
+    afterEach(() => { process.env = { ...env }; });
+    const ago = (h) => new Date(Date.now() - h * 3600e3).toISOString();
+    const feed = (h, more = {}) => ({ ...fixture, made: ago(h), ...more });
+    const post = (body, key = KEY) => POST(new Request('https://x.test/api/own', { method: 'POST', headers: key ? { 'x-own-key': key } : {}, body: typeof body === 'string' ? body : JSON.stringify(body) }));
+    const get = async (q = '?_fail=none,tmplg') => (await GET(new Request(`https://x.test/api/own${q}`, { headers: { 'user-agent': 'jest' } }))).json();
+
+    it.each([['no key', null, KEY], ['a wrong key', 'x'.repeat(40), KEY], ['the env var unset', KEY, undefined], ['the env var under 32 chars', 'k'.repeat(31), 'k'.repeat(31)]])(
+        '%s → 401, no detail, nothing stored', async (_, key, envKey) => {
+            if (envKey === undefined) delete process.env.OWN_PUSH_KEY; else process.env.OWN_PUSH_KEY = envKey;
+            const r = await post(feed(0), key);
+            expect(r.status).toBe(401);
+            expect(await r.text()).toBe('');
+            expect(kv.size).toBe(0);
+        });
+    it('a body over 64 KB → 413', async () => {
+        expect((await post(JSON.stringify(feed(0)).padEnd(65537, ' '))).status).toBe(413);
+        expect(kv.size).toBe(0);
+    });
+    it.each([['fails the allow-list', feed(0, { v: 2 })], ['is no JSON', '{not json']])('a body that %s → 422', async (_, body) => {
+        expect((await post(body)).status).toBe(422);
+        expect(kv.size).toBe(0);
+    });
+    it('a good feed is stored, cleaned, under its own key → 200 { ok, made }', async () => {
+        const f = feed(0, { src: 'backup' });
+        const r = await post(f);
+        expect(r.status).toBe(200);
+        expect(await r.json()).toEqual({ ok: true, made: f.made });
+        expect(JSON.parse(kv.get('ftb:lg:own-push')).data).toEqual(publicOwn(f));
+    });
+    it('an older push never replaces a newer one (409); the same one again is fine', async () => {
+        const newer = feed(1), older = feed(2);
+        expect((await post(newer)).status).toBe(200);
+        expect((await post(older)).status).toBe(409);
+        expect(JSON.parse(kv.get('ftb:lg:own-push')).data.made).toBe(newer.made);
+        expect((await post(newer)).status).toBe(200);
+    });
+    it('the store down → 503, so the Mac knows', async () => {
+        delete process.env.KV_REST_API_URL;
+        expect((await post(feed(0))).status).toBe(503);
+    });
+    it('GET: gist down → the pushed copy, graded as a gist copy is', async () => {
+        await post(feed(0, { src: 'backup' }));
+        const b = await get();
+        expect(b).toMatchObject({ src: 'backup', _meta: { source: 'push', stale: false } });
+        expect(ownItem(b).servedAgeH).toBeLessThan(1);
+        kv.set('ftb:lg:own-push', JSON.stringify({ data: publicOwn(feed(40)), savedAt: ago(40) }));
+        const old = await get();
+        expect(old._meta).toMatchObject({ source: 'push', stale: true, hasErrors: true });
+        expect(ownRead(publicOwn(old))).toBeNull();
+    });
+    it('GET: a pushed copy newer than the gist wins; an older one does not', async () => {
+        gist = { status: 200, body: feed(2) };
+        await post(feed(1));
+        expect((await get())._meta.source).toBe('push');
+        kv.clear();
+        await post(feed(3));
+        expect((await get())._meta.source).toBe('gist');
+    });
+    it('GET: a gist that fails the allow-list → the pushed copy', async () => {
+        gist = { status: 200, body: feed(0, { v: 2 }) };
+        await post(feed(1));
+        expect((await get())._meta.source).toBe('push');
+    });
+    it('GET: junk in a pushed body never reaches the site', async () => {
+        await post(feed(0, { sid: 'SECRET1', alarms: fixture.alarms.map((a) => ({ ...a, line: 'AAA RSI(10) < 30' })) }));
+        const b = await get();
+        expect(b._meta.source).toBe('push');
+        expect(JSON.stringify(b)).not.toMatch(/SECRET1|AAA|"sid"/);
+    });
+    it('GET: ?_fail=push skips the pushed copy (fault tests reach the old path)', async () => {
+        await post(feed(0));
+        expect(await get('?_fail=gist,push,lastgood')).toMatchObject({ made: null, alarms: [], _meta: { source: 'Unavailable' } });
     });
 });

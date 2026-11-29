@@ -9,7 +9,7 @@ const show = async (src) => {
     return screen.findByText('4 quiet');
 };
 const head = () => screen.getByRole('dialog').querySelector('.v2-aa-title p').textContent;
-const FOOT = 'Composer was not read today: these are our own engine\'s numbers.';
+const FOOT = 'Composer was not read today: our own engine\'s numbers.';
 
 it('backup numbers: the Alarms and Race sheets end their subtitle with it, the Alarms sheet adds one foot line', async () => {
     fireEvent.click(await show('backup'));

@@ -275,6 +275,15 @@ follows the pointer (default = latest day). Ballast charts draw the days before 
 kinds, points and percent only; never a ticker, fund, rule name, level of one of Main's rules or dollars (the slide / fall lines are the
 watch's own tripwires and come from the feed, never hard-coded). The runner lines on tap are fixed and vague on purpose (`WHAT`).
 
+**Backup numbers + push route (29 Nov):** own.json may carry `"src": "backup"` (Composer could not be read, the numbers are the
+job's own engine's); `publicOwn` relays exactly `'backup'`, anything else reads `src: null` (never fails the feed). On such a day the
+Alarms and Race sheet subtitles end ` · backup numbers` and the Alarms sheet adds one foot line. The Mac can also `POST /api/own` the same
+JSON with header `x-own-key` = env `OWN_PUSH_KEY` (server only, 32+ chars; unset, short or wrong = bare 401; over 64 KB = 413; fails
+`publicOwn` = 422; older `made` than the stored copy = 409; KV down = 503; else 200 `{ ok, made }`). The cleaned copy lives in KV
+`ftb:lg:own-push`. GET order: the gist first; the pushed copy is served instead (`_meta.source: 'push'`, same `ownStale` grading, so
+the `own` freshness item reads `made` either way) when the gist fails or is older; neither = the old last-good path through `serve`.
+`?_fail=push` skips the pushed copy in fault tests.
+
 ---
 
 **Later the same day (his "All of it. Make it better"):**
