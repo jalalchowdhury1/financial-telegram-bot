@@ -100,6 +100,16 @@ describe('sheet VIX cross-checked against the CBOE close (audit B4)', () => {
         expect(r.fields.vixCurrent).toMatchObject({ value: '14.84', stale: true, live: false });
     });
 
+    test('Tuesday after a 3-day weekend: Friday\'s CBOE row is current, so a frozen sheet is still caught (red team 28 Nov #2)', async () => {
+        const fetchText = async (u) => {
+            if (u === CBOE_URLS.vixCurrent) return 'DATE,OPEN,HIGH,LOW,CLOSE\n01/15/2026,17.00,18.00,16.50,17.40\n01/16/2026,18.00,21.00,17.90,20.78\n';
+            if (u.startsWith(GOOGLE_SHEETS.VIX)) return 'VIX,VIX 3M\n14.84,22.10\n';
+            throw new Error('x');
+        };
+        const r = await resolveLiveFields({ faults: new Set(), now: new Date('2026-01-20T16:00:00Z'), cnbc: noCnbc, fetchJson: async () => { throw new Error('x'); }, fetchText });
+        expect(r.fields.vixCurrent).toMatchObject({ value: '14.84', stale: true, live: false });
+    });
+
     // 5 Nov 2026: VIX really spiked 16.61 → 25+ intraday; the right sheet value was flagged
     // stale and the dashboard row went red. Today's live range tells a spike from a frozen cell.
     const quote = (low, high, asOf = '2026-11-02') => async () => ({ '.VIX': { price: 27, low, high, asOf, lastTime: `${asOf}T10:00:00` } });

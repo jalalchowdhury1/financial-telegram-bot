@@ -36,7 +36,7 @@ import { gate } from './faults';
 import { parseCboeCsv } from './vol';
 import { isStale } from './freshness';
 import { parseEnvelope } from './kv';
-import { dailyCloseStatus } from './marketClock';
+import { dailyCloseStatus, latestCompletedSessionDate } from './marketClock';
 import { cnbcQuotes } from './sources';
 
 export const TMP_KEY = 'sheets-fields';
@@ -126,12 +126,13 @@ export function altUrl(url) {
 
 const live = (value, source, tier) => ({ value, source, tier, live: true, stale: false });
 
-/** Newest point of a CBOE CSV, rejected when frozen (> VIX_FRESH_DAYS old). */
+/** Newest point of a CBOE CSV, rejected when frozen (> VIX_FRESH_DAYS old and not the latest
+ *  completed session: Friday's row on the Tuesday after a 3-day weekend is current, red team 28 Nov). */
 async function cboeLatest(field, fetchText, now) {
     const series = parseCboeCsv(await fetchText(CBOE_URLS[field], { revalidate: 0 }));
     const last = series[series.length - 1];
     if (!last) throw new Error('empty CSV');
-    if (isStale(last.date, VIX_FRESH_DAYS, now)) throw new Error(`frozen (newest ${last.date})`);
+    if (last.date < latestCompletedSessionDate(new Date(now).getTime()) && isStale(last.date, VIX_FRESH_DAYS, now)) throw new Error(`frozen (newest ${last.date})`);
     return last;
 }
 
