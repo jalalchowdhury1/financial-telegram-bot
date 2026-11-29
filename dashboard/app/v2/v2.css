@@ -1642,6 +1642,8 @@ body:has(.v2) { background: #0b0c0e; }
 .v2-tcc-progbar { height: 4px; border-radius: 999px; background: var(--line-2); overflow: hidden; }
 .v2-tcc-progbar i { display: block; height: 100%; background: var(--ink-2); }
 .v2-tcc-race { display: grid; grid-template-columns: 100px minmax(40px, 1fr) 70px 38px; gap: 8px; align-items: center; padding: 5px 0; font-size: 11.5px; color: var(--ink-2); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.v2-tcc-race.is-what { grid-template-columns: 100px minmax(0, 1fr); border-bottom: 1px solid var(--line); }
+.v2-tcc-race.is-what > span:first-child { color: var(--ink); }
 .v2-tcc-race.is-head { color: var(--ink-3); border-bottom: 1px solid var(--line); }
 .v2-tcc-race > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .v2-tcc-race > span:nth-child(n+3) { text-align: right; }

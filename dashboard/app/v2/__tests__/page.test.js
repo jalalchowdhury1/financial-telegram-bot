@@ -704,12 +704,16 @@ describe('the top line', () => {
                 fireEvent.click(within(d).getByRole('button', { name: /^Faster dip/ }));
                 expect(d.querySelector('.v2-tcc-why').textContent).toBe('Main with a quicker dip rule.');
                 expect(d.textContent).toContain('A watch, not evidence. Quarterly check.');
+                expect(d.textContent).toContain('ahead on return · fall no bigger · 6+ dip days');
             });
-            it('a single race day: rows with an empty hairline and one line', async () => {
+            it('a race with no close yet is not a blank table: it says so, says what each runner is, and what counts at the check', async () => {
                 const one = { ...feed, race: { ...feed.race, start: '2026-11-27', day: 0 }, charts: { ...feed.charts, race: { ...feed.charts.race, days: ['2026-11-27'], lead: { r1: [0], r2: [0], r3: [0], r4: [0] } } } };
                 const d = await open('race', one);
-                expect(d.querySelectorAll('.v2-tcc-race path')).toHaveLength(0);
-                expect(d.textContent).toContain('First point after the next close.');
+                expect(d.querySelectorAll('.v2-tcc-race svg')).toHaveLength(0);
+                expect(d.textContent).not.toContain('0.0');
+                expect(d.textContent).toContain('No close since Nov 27 yet · numbers start after the next');
+                expect([...d.querySelectorAll('.v2-tcc-race.is-what')].map((e) => e.textContent)).toEqual(['Faster dipMain with a quicker dip rule.', 'Guard offMain with one hot rule off.', 'From scratchA different tree, built from scratch.', "SimpleMain's top rules on a simple body."]);
+                expect(d.textContent).toContain('ahead on return · fall no bigger · 6+ dip days');
             });
         });
         it('a sheet closed after its verdict part went away gives focus to the cell', async () => {

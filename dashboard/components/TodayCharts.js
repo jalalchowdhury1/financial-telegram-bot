@@ -267,10 +267,12 @@ export function RaceCharts({ race, asof, charts: c }) {
                 <div className="v2-tcc-progbar"><i style={{ width: `${done * 100}%` }} /></div>
                 <div className="v2-tcc-xs"><span>Day 0</span><span>Check {day(r.check)}</span></div>
             </div>
-            <div className="v2-tcc-race is-head"><span>v Main, points</span><span /><span>return</span><span>fall</span></div>
-            {race.rows.map((x) => {
+            {m < 2 && <p className="v2-tcc-read">No close since {day(race.start)} yet · numbers start after the next</p>}
+            {m < 2 && race.rows.map((x) => <div key={x.id} className="v2-tcc-race is-what"><span>{x.name}</span><span>{WHAT[x.id]}</span></div>)}
+            {m > 1 && <div className="v2-tcc-race is-head"><span>v Main, points</span><span /><span>return</span><span>fall</span></div>}
+            {m > 1 && race.rows.map((x) => {
                 const v = r.lead[x.id], y = (p) => 12 - (p / top) * 10;
-                const d = m > 1 ? v.map((p, i) => `${i ? 'L' : 'M'}${((i / (m - 1)) * 100).toFixed(1)} ${y(p).toFixed(1)}`).join('') : '';
+                const d = v.map((p, i) => `${i ? 'L' : 'M'}${((i / (m - 1)) * 100).toFixed(1)} ${y(p).toFixed(1)}`).join('');
                 const w = (Math.abs(x.vs) / bar) * 50;
                 return (
                     <div key={x.id}>
@@ -278,7 +280,7 @@ export function RaceCharts({ race, asof, charts: c }) {
                             <span>{x.name}</span>
                             <svg viewBox="0 0 100 24" preserveAspectRatio="none" role="img" aria-label={`${x.name}: lead over Main since ${day(race.start)}, now ${sg(x.vs)} points`}>
                                 <line className="v2-tcc-rule" x1="0" x2="100" y1="12" y2="12" vectorEffect="non-scaling-stroke" />
-                                {d && <path className="v2-tcc-line" d={d} vectorEffect="non-scaling-stroke" />}
+                                <path className="v2-tcc-line" d={d} vectorEffect="non-scaling-stroke" />
                             </svg>
                             <span className="v2-tcc-div"><em><i style={{ left: x.vs < 0 ? `${50 - w}%` : '50%', width: `${w}%` }} className={x.vs < 0 ? 'is-down' : 'is-up'} /></em><b>{sg(x.vs)}</b></span>
                             <span>{sg(x.fall)}</span>
@@ -287,7 +289,8 @@ export function RaceCharts({ race, asof, charts: c }) {
                     </div>
                 );
             })}
-            {m < 2 && <p className="v2-tcc-why">First point after the next close.</p>}
+            <p className="v2-tcc-why">A runner counts at the check only with all three:</p>
+            <p className="v2-tcc-why">ahead on return · fall no bigger · 6+ dip days</p>
         </>
     );
 }
