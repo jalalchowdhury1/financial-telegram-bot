@@ -24,7 +24,7 @@
 import { gate } from './faults';
 import { parseCboeCsv } from './vol';
 import { isStale } from './freshness';
-import { dailyCloseStatus } from './marketClock';
+import { dailyCloseStatus, latestCompletedSessionDate } from './marketClock';
 
 const VIXCLS_LIMIT = 280;
 // A source whose NEWEST close is older than this is frozen, not quiet: a weekend plus a
@@ -139,7 +139,8 @@ async function cboeTag({ fetchText, now }) {
     const tag = fearGreedTag(series.map((o) => o.value));
     if (!tag) throw new Error(`Insufficient CBOE VIX data (${series.length} valid closes, need >= 50)`);
     const newest = series[series.length - 1].date;
-    if (isStale(newest, CBOE_FRESH_DAYS, now)) throw new Error(`CBOE VIX history frozen (newest ${newest})`);
+    // The latest completed session is never frozen: Friday's row on the Tuesday after a 3-day weekend (red team 29 Nov).
+    if (newest < latestCompletedSessionDate(now.getTime()) && isStale(newest, CBOE_FRESH_DAYS, now)) throw new Error(`CBOE VIX history frozen (newest ${newest})`);
     return { tag, newest };
 }
 

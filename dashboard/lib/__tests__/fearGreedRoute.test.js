@@ -23,12 +23,14 @@ jest.mock('../fetcher', () => ({
         }
         if (url.includes('finance.yahoo.com')) {
             if (mode.yahoo === 'down') throw new Error('Yahoo 429');
-            return okJson({ chart: { result: [{ timestamp: [day(2), day(1), day(0)], indicators: { quote: [{ close: [15.08, 15.41, null] }] } }] } });
+            const [timestamp, close] = mode.yahooBars || [[day(2), day(1), day(0)], [15.08, 15.41, null]];
+            return okJson({ chart: { result: [{ timestamp, indicators: { quote: [{ close }] } }] } });
         }
         throw new Error(`offline ${url}`);
     }),
     fetchText: jest.fn(async (url) => {
         if (!url.includes('cboe.com') || mode.cboe === 'down') throw new Error('CBOE offline');
+        if (mode.cboeCsv) return mode.cboeCsv;
         const m = mode.cboeFrozen ? '08' : '10';
         const rows = ['DATE,OPEN,HIGH,LOW,CLOSE', `${m}/07/2026,0,0,0,15.08`, `${m}/08/2026,0,0,0,15.41`, `${m}/09/2026,0,0,0,14.84`];
         return rows.join('\n');
@@ -140,6 +142,25 @@ describe('/api/fear-greed', () => {
         const { b } = await call('?_fail=cnn,rapidapi,fg_yahoo');
         expect(b._meta.source).toBe('FRED VIXCLS Proxy');
         expect(b._meta.messages.join(' ')).toMatch(/CBOE VIX frozen/);
+    });
+
+    // Tuesday 20 Jan 2026, 8 AM ET (Monday was MLK Day): Friday 16 Jan is the latest completed
+    // session, 4.5 calendar days old. It is current, not frozen (red team 29 Nov, like 508216a).
+    describe('Tuesday after a 3-day weekend: Friday\'s close is not frozen', () => {
+        const TUE = new Date('2026-01-20T13:00:00Z');
+        const fri = Math.floor(Date.parse('2026-01-16T14:30:00Z') / 1000);
+        beforeEach(() => jest.setSystemTime(TUE));
+        afterEach(() => jest.setSystemTime(NOW));
+        test('Yahoo proxy', async () => {
+            mode.yahooBars = [[fri - 864e2, fri, fri + 4 * 864e2], [15.08, 15.41, null]];
+            const { b } = await call('?_fail=cnn,rapidapi');
+            expect(b).toMatchObject({ asOf: '2026-01-16', _meta: { source: 'Yahoo ^VIX Proxy' } });
+        });
+        test('CBOE proxy', async () => {
+            mode.cboeCsv = 'DATE,OPEN,HIGH,LOW,CLOSE\n01/15/2026,0,0,0,15.08\n01/16/2026,0,0,0,14.84';
+            const { b } = await call('?_fail=cnn,rapidapi,fg_yahoo');
+            expect(b).toMatchObject({ asOf: '2026-01-16', _meta: { source: 'CBOE VIX Proxy' } });
+        });
     });
 
     test('?_fail=cnn,rapidapi,fg_yahoo,fg_cboe → FRED VIXCLS proxy, flagged proxy + stale', async () => {

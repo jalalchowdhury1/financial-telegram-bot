@@ -5,6 +5,7 @@ import { CBOE_VIX_URL } from '../../../lib/vixFearGreed';
 import { cacheHeaders } from '../../../lib/cdn';
 import { faultsFrom, gate } from '../../../lib/faults';
 import { isStale } from '../../../lib/freshness';
+import { latestCompletedSessionDate } from '../../../lib/marketClock';
 import { loadLastGood, saveLastGood, loadLastGoodKV, saveLastGoodKV } from '../../../lib/store';
 import { runInBackground } from '../../../lib/background';
 
@@ -33,6 +34,9 @@ const LG_MAX_AGE_MS = 3 * 864e5;   // a weekend; older than that is not "the ind
 const RECENT_LG_MS = 864e5;        // saved index younger than this outranks the VIX proxies
 const FRESH_DAYS = 4;              // a source whose newest print is older than this is frozen
 const PROXY_NOTE = 'VIX-derived proxy: NOT the CNN Fear & Greed index';
+// A daily close for the latest completed session is never frozen: Friday's on the Tuesday
+// after a 3-day weekend is 4.5 days old and current (red team 29 Nov, like sheetsCascade).
+const frozen = (date) => date < latestCompletedSessionDate() && isStale(date, FRESH_DAYS);
 
 function getRatingFromScore(score) {
     if (score < 25) return 'EXTREME FEAR';
@@ -110,7 +114,7 @@ async function fromYahooVix(messages) {
         .filter((p) => Number.isFinite(p.v));
     const n = pts.length;
     if (n < 1) throw new Error('No VIX data');
-    if (isStale(pts[n - 1].date, FRESH_DAYS)) throw new Error(`Yahoo VIX frozen (newest ${pts[n - 1].date})`);
+    if (frozen(pts[n - 1].date)) throw new Error(`Yahoo VIX frozen (newest ${pts[n - 1].date})`);
     const score = vixToScore(pts[n - 1].v);
     return {
         score,
@@ -129,7 +133,7 @@ async function fromCboeVix(messages) {
     const pts = parseCboeCsv(await fetchText(CBOE_VIX_URL, { revalidate: 0 }));
     const n = pts.length;
     if (n < 1) throw new Error('No CBOE VIX data');
-    if (isStale(pts[n - 1].date, FRESH_DAYS)) throw new Error(`CBOE VIX frozen (newest ${pts[n - 1].date})`);
+    if (frozen(pts[n - 1].date)) throw new Error(`CBOE VIX frozen (newest ${pts[n - 1].date})`);
     const score = vixToScore(pts[n - 1].value);
     return {
         score,

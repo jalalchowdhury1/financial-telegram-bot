@@ -297,6 +297,11 @@ describe('frozen sources are rejected', () => {
         await expect(computeVixFearGreedTag('k', { fetchJson })).rejects.toThrow(/frozen/);
     });
 
+    test('Tuesday after a 3-day weekend: Friday\'s CBOE row is the latest completed session, not frozen (red team 29 Nov)', async () => {
+        const r = await resolveVixFearGreedTag({ fetchText: async () => cboeCsv(closes, '2025-11-28'), now: new Date('2026-01-20T16:00:00Z') });
+        expect(r).toMatchObject({ tier: 'cboe', tag: 'GREED25', closeDate: '2026-01-16' });
+    });
+
     test('frozen CBOE falls through to FRED; frozen both → N/A', async () => {
         const fresh = await resolveVixFearGreedTag({
             fredApiKey: 'k',
