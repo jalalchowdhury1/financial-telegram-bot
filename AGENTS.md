@@ -281,7 +281,8 @@ Alarms and Race sheet subtitles end ` · backup numbers` and the Alarms sheet ad
 JSON with header `x-own-key` = env `OWN_PUSH_KEY` (server only, 32+ chars; unset, short or wrong = bare 401, before the body or the
 store is touched; over 64 KB = 413; fails `publicOwn` or stamped 5+ min ahead = 422; KV unreadable or unwritable = 503; older `made`
 than the stored copy = 409; else 200 `{ ok, made }`). The cleaned copy lives in KV `ftb:lg:own-push`. GET order: the gist first; the
-pushed copy is read only when the gist fails or its copy is 23 h old (so a healthy morning costs no KV read), and is served
+pushed copy is read on every run (one KV read; the edge keeps the answer about 5 min; reading it only once the gist copy was 23 h
+old hid a morning push behind the previous afternoon's gist copy, recheck 29 Nov) and is served
 (`_meta.source: 'push'`, same `ownStale` grading, so the `own` freshness item reads `made` either way) when it is newer than the gist's,
 or, with no gist, when it is inside the 30 h rule and no older than `serve`'s last-good copy (/tmp, then KV). Otherwise the gist's
 error is thrown and `serve` answers from last-good: a stale or older pushed copy is never served as live (red team 29 Nov). `?_fail=push` skips the pushed copy in fault tests. Rotate the key: new value into Vercel

@@ -12,17 +12,18 @@ export const dynamic = 'force-dynamic';
 /**
  * /api/own — the morning own-watch (alarms on what he owns + the race), published by the Mac mini to the split's
  * secret gist; this route relays it, as /api/centred, rebuilt from an allow-list (lib/own.js). The Mac also POSTs it here
- * (key OWN_PUSH_KEY): that copy is looked at only when the gist fails or its copy is a day old (the next run is due), and is
- * served when it is the newer one. With no gist, a pushed copy past the 30 h rule, or older than the copy this route last
- * served, is never served as live: serve()'s last-good copy answers instead.
+ * (key OWN_PUSH_KEY): that copy is served when it is the newer one (one KV read per run; the edge keeps the answer about 5 min).
+ * With no gist, a pushed copy past the 30 h rule, or older than the copy this route last served, is never served as live:
+ * serve()'s last-good copy answers instead.
  */
 const PUSH = kvKeyFor('own-push');
-const DUE_MS = 23 * 3600e3;
 const at = (x) => Date.parse(x.made);
 export async function GET(request) {
     request.headers.get('user-agent');
     const faults = faultsFrom(request);
     const res = await serve('own', async () => {
+        const off = (...f) => f.some((x) => faults.has(x));
+        const pushed = off('push') ? null : loadLastGoodKV('own-push').then((x) => publicOwn(x?.data));
         let snap = null, source = 'gist', err = null;
         try {
             trip('gist', faults);
@@ -31,12 +32,11 @@ export async function GET(request) {
             snap = publicOwn(await res.json());
             if (!snap) throw new Error('snapshot failed validation');
         } catch (e) { err = e; }
-        if (!faults.has('push') && (!snap || Date.now() - at(snap) > DUE_MS)) {
-            const p = publicOwn((await loadLastGoodKV('own-push'))?.data);
-            if (p && snap ? at(p) > at(snap) : p && !ownStale(p)) {
-                const kept = snap ? null : publicOwn(loadLastGood('own')?.data) || publicOwn((await loadLastGoodKV('own'))?.data);
-                if (!kept || at(kept) <= at(p)) { snap = p; source = 'push'; }
-            }
+        const p = await pushed;
+        if (p && snap ? at(p) > at(snap) : p && !ownStale(p)) {
+            // no gist: the copy serve() kept (/tmp, then KV) may be newer than the pushed one; the fault switches hide it here as they do there
+            const kept = snap ? null : (!off('lastgood', 'tmplg') && publicOwn(loadLastGood('own')?.data)) || (!off('lastgood', 'kvlg') && publicOwn((await loadLastGoodKV('own'))?.data));
+            if (!kept || at(kept) <= at(p)) { snap = p; source = 'push'; }
         }
         if (!snap) throw err;
         const stale = ownStale(snap);

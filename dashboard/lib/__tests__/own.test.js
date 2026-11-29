@@ -480,20 +480,27 @@ describe('POST /api/own: the Mac\'s second way in (a gist outage or a broken gh 
         expect(old._meta.source).toBe('Unavailable');
         expect(ownRead(publicOwn(old))).toBeNull();
     });
-    it('GET: a gist copy a day old looks at the pushed copy: a newer one wins, an older one does not', async () => {
-        gist = { status: 200, body: feed(24) };
+    it('GET: a pushed copy newer than the gist wins; an older one does not', async () => {
+        gist = { status: 200, body: feed(2) };
         await post(feed(1));
         expect((await get())._meta.source).toBe('push');
         kv.clear();
-        await post(feed(26));
+        await post(feed(3));
         expect((await get())._meta.source).toBe('gist');
     });
-    it('GET: a gist copy from this morning never costs a store read', async () => {
-        gist = { status: 200, body: feed(2) };
-        await post(feed(1));
-        global.fetch.mockClear();
-        expect((await get())._meta.source).toBe('gist');
-        expect(global.fetch.mock.calls.filter(([u]) => String(u).includes('own-push'))).toEqual([]);
+    // recheck 29 Nov: reading the pushed copy only once the gist copy was 23 h old hid this morning's push behind yesterday afternoon's gist copy
+    it('GET: the gist write failed this morning, yesterday afternoon\'s gist copy is still there → this morning\'s pushed copy', async () => {
+        gist = { status: 200, body: feed(15) };
+        const today = feed(1);
+        await post(today);
+        expect(await get('')).toMatchObject({ made: today.made, _meta: { source: 'push', stale: false } });
+    });
+    it('GET: ?_fail=lastgood also switches off the look at the kept copy (the fault test gets the answer the switch implies)', async () => {
+        saveLastGood('own', publicOwn(feed(2)));
+        const pushed = feed(26);
+        await post(pushed);
+        expect(await get('?_fail=gist,lastgood')).toMatchObject({ made: pushed.made, _meta: { source: 'push' } });
+        expect((await get('?_fail=gist,tmplg,kvlg'))._meta.source).toBe('push');
     });
     it('POST: the store cannot be read → 503, the stored copy stays (an outage is never "nothing stored")', async () => {
         const newer = feed(1);
