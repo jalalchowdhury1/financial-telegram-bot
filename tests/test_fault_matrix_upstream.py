@@ -191,3 +191,22 @@ class AlertIsHtmlSafe(unittest.TestCase):
         for raw in ("<urlopen", "<x1>", "<x2>", "<x3>", "<x4>"):
             self.assertNotIn(raw, sent[0])
         self.assertIn("&lt;urlopen error timed out&gt;", sent[0])
+
+
+class LiveTierSwitches(unittest.TestCase):
+    """29 Nov 79/81: /api/own got a pushed-copy tier ('push') and the drill's 'own' copy row still switched off only
+    the gist, so the pushed copy answered as live. Every live-tier switch a route reads must be off in its copy row."""
+    KEPT = re.compile(r"lastgood|tmplg|kvlg|_baked$")  # kept-copy switches: on in the copy row by design
+
+    def test_copy_rows_switch_off_every_live_tier(self):
+        api = os.path.join(os.path.dirname(__file__), "..", "dashboard", "app", "api")
+        for route, faults, expect in fault_matrix.CASES:
+            path = os.path.join(api, route, "route.js")
+            if expect != "copy" or not os.path.exists(path):
+                continue
+            src = open(path).read()
+            names = set(re.findall(r"trip\('([a-z_]+)'", src))
+            for args in re.findall(r"off\(((?:'[a-z_]+'(?:, )?)+)\)", src):
+                names |= set(re.findall(r"'([a-z_]+)'", args))
+            live = {n for n in names if not self.KEPT.search(n)}
+            self.assertLessEqual(live, set(faults.split(",")), f"{route} copy row {faults!r} leaves a live tier on")

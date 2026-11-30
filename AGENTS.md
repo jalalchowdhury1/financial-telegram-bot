@@ -285,7 +285,7 @@ pushed copy is read on every run (one KV read; the edge keeps the answer about 5
 old hid a morning push behind the previous afternoon's gist copy, recheck 29 Nov) and is served
 (`_meta.source: 'push'`, same `ownStale` grading, so the `own` freshness item reads `made` either way) when it is newer than the gist's,
 or, with no gist, when it is inside the 30 h rule and no older than `serve`'s last-good copy (/tmp, then KV). Otherwise the gist's
-error is thrown and `serve` answers from last-good: a stale or older pushed copy is never served as live (red team 29 Nov). `?_fail=push` skips the pushed copy in fault tests. Rotate the key: new value into Vercel
+error is thrown and `serve` answers from last-good: a stale or older pushed copy is never served as live (red team 29 Nov). `?_fail=push` skips the pushed copy in fault tests; a new live tier needs its switch in the drill's copy/none rows (tests/test_fault_matrix_upstream.py LiveTierSwitches catches a miss). Rotate the key: new value into Vercel
 `OWN_PUSH_KEY` (production) + redeploy, then the same value into the Mac's `~/.config/own-watch/push.key` (mode 600).
 
 ---
