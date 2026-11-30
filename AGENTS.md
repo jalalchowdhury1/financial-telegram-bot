@@ -1107,6 +1107,9 @@ computes them from daily prices with the sheets' exact logic; the sheets are bac
   All or none: if any ticker in a signal lacks today's quote, the plain closes are used, so
   the 16 RSIs always describe the same day. A completed session's official bar is never
   overwritten by a quote. ~1 s warm.
+  A tier whose newest bar is short of the latest completed session is NOT taken: the next tier is
+  tried and the freshest wins (30 Nov 2026: Nasdaq skipped the 27 Nov half day, CNBC had it; FrontRunner
+  sat STALE on 25 Nov). Don't go back to "first tier with ≥60 bars wins" (replay test in signals.test.js).
 - **Cascade** (`lib/sheetsCascade.js`): NotSoBoring = computed (live) → sheet → computed
   (stale) → /tmp → KV → N/A. FrontRunner = computed (live or stale) → /tmp → KV → frozen
   sheet, **always flagged stale** (`backups`, pill says "⚠ STALE · frozen sheet") → N/A. Live

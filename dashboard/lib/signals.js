@@ -132,24 +132,34 @@ export function withSpot(bars, q, expected) {
     return bars;
 }
 
-/** Daily bars for one ticker: Nasdaq → CNBC → Yahoo (all raw closes). Returns {bars, source}. */
-async function barsFor(ticker, { faults, nasdaq, cnbcBars, yahoo, messages }) {
+const lastDate = (bars) => bars[bars.length - 1].date;
+
+/**
+ * Daily bars for one ticker: Nasdaq → CNBC → Yahoo (all raw closes). Returns {bars, source}.
+ * A tier whose newest bar is short of the latest completed session is kept only as a
+ * standby while the next tier is tried (30 Nov: Nasdaq skipped the 27 Nov half day, CNBC
+ * had it); the freshest one wins, so a short list never hides a full one.
+ */
+async function barsFor(ticker, { faults, nasdaq, cnbcBars, yahoo, messages, expected }) {
     const tiers = [
         ['Nasdaq', 'signals_nasdaq', () => nasdaq(ticker, { years: 3, revalidate: 3600, timeout: 6000 })],
         ['CNBC', 'signals_cnbc', () => cnbcBars(ticker, { revalidate: 3600, timeout: 6000, tries: 1 })],
         ['Yahoo', 'signals_yahoo', async () => (await yahoo(ticker, { range: '5y', interval: '1d', revalidate: 3600, adjusted: false, tries: 1, timeout: 6000 })).history],
     ];
+    let best = null;
     for (const [source, faultName, fetchBars] of tiers) {
         try {
             const bars = await gate(faultName, faults, fetchBars);
-            if (bars.length >= 60) return { bars, source };
-            messages.push(`${ticker}: ${source} gave ${bars.length} bars`);
+            if (bars.length < 60) { messages.push(`${ticker}: ${source} gave ${bars.length} bars`); continue; }
+            if (!best || lastDate(bars) > lastDate(best.bars)) best = { bars, source };
+            if (lastDate(bars) >= expected) return best;
+            messages.push(`${ticker}: ${source} ends ${lastDate(bars)}, short of ${expected}`);
         } catch (e) { messages.push(`${ticker}: ${source} failed (${String(e?.message).slice(0, 80)})`); }
     }
+    if (best) return best;
     throw new Error('every price source failed');
 }
 
-const lastDate = (bars) => bars[bars.length - 1].date;
 
 /**
  * A group's bars with today's quote added — all or none: if the quotes don't bring every
@@ -180,7 +190,7 @@ export async function resolveSignals({ faults = new Set(), now = Date.now(), nas
     const spotP = gate('signals_spot', faults, () => cnbc(tickers, { revalidate: 120, timeout: 5000, tries: 1 }))
         .catch((e) => { messages.push(`CNBC live quotes failed (${String(e?.message).slice(0, 80)}): closes only`); return null; });
     await Promise.all(tickers.map(async (t) => {
-        try { got[t] = await barsFor(t, { faults, nasdaq, cnbcBars, yahoo, messages }); }
+        try { got[t] = await barsFor(t, { faults, nasdaq, cnbcBars, yahoo, messages, expected }); }
         catch (e) { messages.push(`${t}: no daily bars (${String(e?.message).slice(0, 80)})`); }
     }));
     const spot = await spotP;

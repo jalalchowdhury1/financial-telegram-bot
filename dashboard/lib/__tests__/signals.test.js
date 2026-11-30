@@ -183,12 +183,12 @@ describe('resolveSignals', () => {
 
     test('week-old closes + today\'s quotes → still stale, the quote is not glued across the gap (red team 28 Nov #1)', async () => {
         const old = jest.fn(async (t) => (t === 'TMF' ? TMF : wavy('2026-10-02')));
-        const r = await resolveSignals({ now: NOW, nasdaq: old, cnbc: async () => quotes(), yahoo: jest.fn() });
+        const r = await resolveSignals({ now: NOW, nasdaq: old, cnbcBars: old, cnbc: async () => quotes(), yahoo: jest.fn() });
         expect(r.FrontRunner).toMatchObject({ live: false, stale: true, asOf: '2026-10-02' });
     });
 
     test('closes older than the latest completed session → stale', async () => {
-        const r = await resolveSignals({ now: Date.parse('2026-10-13T22:00:00Z'), nasdaq, cnbc: async () => ({}), yahoo: jest.fn() });
+        const r = await resolveSignals({ now: Date.parse('2026-10-13T22:00:00Z'), nasdaq, cnbcBars: nasdaq, cnbc: async () => ({}), yahoo: jest.fn() });
         expect(r.FrontRunner).toMatchObject({ live: false, stale: true });
         expect(r.FrontRunner.source).toMatch(/latest session is 2026-10-13/);
     });
@@ -208,6 +208,28 @@ describe('resolveSignals', () => {
         expect(r.FrontRunner.source).toBe('Computed from CNBC prices (2026-10-09 close)');
         r = await resolveSignals({ faults: new Set(['signals_nasdaq', 'signals_cnbc', 'signals_spot']), now: NOW, nasdaq, cnbcBars: bars, yahoo, cnbc: jest.fn() });
         expect(r.FrontRunner.source).toBe('Computed from Yahoo prices (2026-10-09 close)');
+    });
+
+    // Known-bad replay, Mon 30 Nov 2026 10:47 ET: Nasdaq's lists ended Wed 25 Nov (skipped the
+    // Fri 27 Nov half day), CNBC's daily bars had 27 Nov. FrontRunner sat on 25 Nov, STALE.
+    test('a tier one session short is passed over for the next tier that has the session (30 Nov)', async () => {
+        const NOW30 = Date.parse('2026-11-30T15:47:00Z');
+        const short = async () => wavy('2026-11-25');
+        const full = jest.fn(async () => wavy('2026-11-27'));
+        const r = await resolveSignals({ now: NOW30, nasdaq: short, cnbcBars: full, yahoo: jest.fn(), cnbc: async () => null });
+        expect(r.FrontRunner).toMatchObject({ live: true, stale: false, asOf: '2026-11-27' });
+        expect(r.FrontRunner.source).toBe('Computed from CNBC prices (2026-11-27 close)');
+        expect(r.messages.join(' | ')).toMatch(/QQQ: Nasdaq ends 2026-11-25, short of 2026-11-27/);
+    });
+
+    test('every tier short → the freshest one is used and still graded STALE', async () => {
+        const NOW30 = Date.parse('2026-11-30T15:47:00Z');
+        const r = await resolveSignals({
+            now: NOW30, nasdaq: async () => wavy('2026-11-24'), cnbcBars: async () => wavy('2026-11-25'),
+            yahoo: async () => ({ history: wavy('2026-11-20') }), cnbc: async () => null,
+        });
+        expect(r.FrontRunner).toMatchObject({ live: false, stale: true, asOf: '2026-11-25' });
+        expect(r.FrontRunner.source).toBe('Computed from CNBC prices (2026-11-25 close); latest session is 2026-11-27');
     });
 });
 
