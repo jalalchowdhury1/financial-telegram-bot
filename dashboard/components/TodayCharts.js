@@ -198,7 +198,7 @@ export function SplitZone({ main, target, band, out }) {
     );
 }
 
-const DIP_WHY = ['Dip engine: the dip buys added up to a loss.', 'Normal only in a crash like 2001 or 2008.', 'Stays lit about 2 months after.'];
+const DIP_WHY = ['Trips when the last 40 dip days add up to a loss.', 'Normal only in a crash like 2001 or 2008.', 'Stays lit about 2 months after.'];
 /** Alarms: the four rows, each with a slim chart of what it watches (when read) and, on a tap, what trips it. */
 export function AlarmCharts({ alarms, charts: c }) {
     const [open, setOpen] = useState(() => alarms.filter((a) => a.state === 'tripped').map((a) => a.id));
@@ -225,7 +225,7 @@ export function AlarmCharts({ alarms, charts: c }) {
             return [<Plot key="p" {...lv} warn={warn} vals={b} lo={span(b, [0])[0]} hi={span(b, [0])[1]} lines={[{ v: 0 }]} note="↑ new ballast ahead"
                 label={`Your book minus the same book with the old ballast, points since ${day(cal[0])}: now ${sg(b[n - 1])}`} say={(i) => `${day(cal[i])} · ${sg(b[i])} pts`} />,
                 <Row key="r" k={`Since ${day(cal[0])}`} v={`${sg(b[n - 1])} pts`}>{pips}</Row>,
-                ["A strike: in a Main fall, your book ends 3+ pts behind the old ballast's.", 'Two strikes inside 3 years trips it.']];
+                ['A strike: in a Main fall, your book ends', "3+ pts behind the old ballast's.", 'Two strikes inside 3 years trips it.']];
         }
         if (a.id === 'dip' && c.dips) {
             const v = c.dips.map((x) => x[1]), st = dipStats(c.dips);

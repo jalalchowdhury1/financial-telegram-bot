@@ -40,6 +40,9 @@ describe('publicOwn: the allow-list', () => {
         ['no made', { ...fixture, made: undefined }],
         ['made as free text', { ...fixture, made: 'yesterday' }],
         ['made far in the future', { ...fixture, made: '2026-12-30T06:25:00-05:00' }],
+        ['made with 10 fraction digits', { ...fixture, made: '2026-11-28T06:25:40.1234567890-05:00' }],
+        ['made with a 5,000-digit fraction', { ...fixture, made: `2026-11-28T06:25:40.${'1'.repeat(5000)}Z` }],
+        ['made on 30 Feb', { ...fixture, made: '2026-02-30T06:25Z', asof: '2026-02-27' }],
         ['no alarms', { ...fixture, alarms: [] }],
         ['an unknown alarm state', { ...fixture, alarms: [{ ...fixture.alarms[0], state: 'fine' }] }],
         ['a ticker in an alarm name', { ...fixture, alarms: [{ ...fixture.alarms[0], name: 'SOXL slide' }] }],
@@ -92,6 +95,7 @@ describe('publicOwn: the allow-list', () => {
         const rows = [...fixture.race.rows].reverse();
         expect(publicOwn({ ...fixture, race: { ...fixture.race, rows } }, NOW).race.rows.map((r) => r.id)).toEqual(['r4', 'r3', 'r2', 'r1']);
         expect(publicOwn({ ...fixture, asof: '2026-11-28' }, NOW).asof).toBe('2026-11-28');   // made that same morning
+        expect(publicOwn({ ...fixture, made: '2026-11-28T06:25:40.123456789-05:00' }, NOW).made).toBe('2026-11-28T06:25:40.123456789-05:00');   // up to 9 fraction digits
     });
     it('near: a gap above 0 never rounds down to 0 ("on"); 0 stays 0', () => {
         expect(publicOwn({ ...fixture, near: { gap: 0.04, side: 'dip' } }, NOW).near).toEqual({ gap: 0.1, side: 'dip' });
@@ -122,7 +126,8 @@ describe('publicOwn: the allow-list', () => {
         }
     });
     it('a broken race is dropped alone; the alarms still read', () => {
-        for (const race of [null, { ...fixture.race, rows: [] }, { ...fixture.race, rows: [{ ...fixture.race.rows[0], vs: 'up' }] }, { ...fixture.race, day: -1 }]) {
+        for (const race of [null, { ...fixture.race, rows: [] }, { ...fixture.race, rows: [{ ...fixture.race.rows[0], vs: 'up' }] }, { ...fixture.race, day: -1 },
+            { ...fixture.race, start: '2026-99-99' }, { ...fixture.race, start: '2026-02-30' }, { ...fixture.race, start: '2026-11-28' }]) {   // the last: after asof
             const out = publicOwn({ ...fixture, race }, NOW);
             expect(out.race).toBeNull();
             expect(out.alarms).toHaveLength(4);
@@ -162,21 +167,27 @@ describe('publicOwn: the optional charts block (each part checked and dropped al
         expect(kept(o)).toEqual(PARTS);
     });
     const bad = {
-        live: ['2026-02-30', 'soon', 20261123, ['2026-11-23']],
+        live: ['2026-02-30', 'soon', 20261123, ['2026-11-23'], '2026-11-28'],   // the last: after asof
         holds: [{ ...C.holds, kinds: ['stocks', 'gold', 'cash'] }, { ...C.holds, kinds: ['stocks', 'stocks', 'cash'] }, { ...C.holds, kinds: [] },
             { ...C.holds, pct: C.holds.pct.slice(1) }, { ...C.holds, pct: [[50, 40, 0], ...C.holds.pct.slice(1)] }, { ...C.holds, pct: [[50.5, 49.5, 0], ...C.holds.pct.slice(1)] },
             { ...C.holds, pct: [[50, 50], ...C.holds.pct.slice(1)] }, { ...C.holds, pct: [[101, 0, 0], ...C.holds.pct.slice(1)] }],
         rules: [{ ...C.rules, dip: [] }, { ...C.rules, dip: [5, 3] }, { ...C.rules, hot: Array(13).fill(1) }, { ...C.rules, dip: [-1] }, { ...C.rules, hot: [101] }, { ...C.rules, dip: ['1'] }, { dip: C.rules.dip }],
         near: [{ ...C.near, gap: C.near.gap.slice(1) }, { ...C.near, side: C.near.side.slice(1) }, { ...C.near, gap: [101, ...C.near.gap.slice(1)] },
             { ...C.near, side: `x${C.near.side.slice(1)}` }, { ...C.near, gap: [null, ...C.near.gap.slice(1)] }, { ...C.near, side: ['h'] }],
-        on: [{ ...C.on, dip: { last: '2026-02-30', year: 4 } }, { ...C.on, hot: { last: null, year: 253 } }, { ...C.on, hot: { last: null, year: 1.5 } }, { dip: C.on.dip }],
-        dips: [[], Array(41).fill(C.dips[0]), [C.dips[1], C.dips[0]], [[C.dips[0][0], 1000]], [['2026-13-01', 1]], [[C.dips[0][0], '4']]],
+        on: [{ ...C.on, dip: { last: '2026-02-30', year: 4 } }, { ...C.on, hot: { last: '2026-11-29', year: 4 } }, { ...C.on, hot: { last: null, year: 253 } }, { ...C.on, hot: { last: null, year: 1.5 } }, { dip: C.on.dip }],
+        dips: [[], Array(41).fill(C.dips[0]), [C.dips[1], C.dips[0]], [[C.dips[0][0], 1000]], [['2026-13-01', 1]], [[C.dips[0][0], '4']], [...C.dips, ['2026-11-29', 1]].slice(-40)],   // the last, as in on and race: after the day the feed was made
         slide: [{ ...C.slide, r6: C.slide.r6.slice(1) }, { ...C.slide, line: 25 }, { ...C.slide, line12: 0 }, { ...C.slide, r12: 'x' }, { ...C.slide, r6: [1000, ...C.slide.r6.slice(1)] }],
         fall: [{ ...C.fall, main: [1, ...C.fall.main.slice(1)] }, { ...C.fall, main: [-101, ...C.fall.main.slice(1)] }, { ...C.fall, line: 15 }, { ...C.fall, main: C.fall.main.slice(1) }],
         book: [{ vs: C.book.vs.slice(1) }, { vs: [1000, ...C.book.vs.slice(1)] }, { vs: [null, ...C.book.vs.slice(1)] }],
         race: [{ ...C.race, days: [] }, { ...C.race, days: [C.race.days[1], C.race.days[0], ...C.race.days.slice(2)] }, { ...C.race, check: 'soon' },
+            { ...C.race, check: '2027-02-30' }, { ...C.race, check: withCharts.race.start }, { ...C.race, days: [...C.race.days.slice(0, -1), '2026-11-29'] },   // check not after the start; a day after the feed was made
             { ...C.race, lead: { ...C.race.lead, r5: C.race.lead.r1 } }, { ...C.race, lead: { r1: C.race.lead.r1 } }, { ...C.race, lead: { ...C.race.lead, r2: C.race.lead.r2.slice(1) } }],
     };
+    it('a date one close past asof stays: the price pack can be a day ahead of the curves (made on the 28th, asof the 27th)', () => {
+        for (const [k, v] of [['on', { ...C.on, hot: { last: '2026-11-28', year: 4 } }], ['dips', [...C.dips, ['2026-11-28', 1]].slice(-40)], ['race', { ...C.race, days: [...C.race.days.slice(0, -1), '2026-11-28'] }]]) {
+            expect(kept(set(k, v))).toEqual(PARTS);
+        }
+    });
     it.each(Object.entries(bad))('a bad %s part is dropped alone; every other part and the feed survive', (k, vs) => {
         for (const v of vs) {
             const o = set(k, v);
@@ -407,16 +418,19 @@ describe('POST /api/own: the Mac\'s second way in (a gist outage or a broken gh 
             if (envKey === undefined) delete process.env.OWN_PUSH_KEY; else process.env.OWN_PUSH_KEY = envKey;
             const r = await post(feed(0), key);
             expect(r.status).toBe(401);
+            expect(r.headers.get('cache-control')).toBe('no-store');
             expect(await r.text()).toBe('');
             expect(kv.size).toBe(0);
             expect(global.fetch).not.toHaveBeenCalled();   // refused before the body, the store or anything billed
         });
     it('a body over 64 KB → 413', async () => {
-        expect((await post(JSON.stringify(feed(0)).padEnd(65537, ' '))).status).toBe(413);
+        const r = await post(JSON.stringify(feed(0)).padEnd(65537, ' '));
+        expect([r.status, r.headers.get('cache-control')]).toEqual([413, 'no-store']);
         expect(kv.size).toBe(0);
     });
     it.each([['fails the allow-list', feed(0, { v: 2 })], ['is no JSON', '{not json']])('a body that %s → 422', async (_, body) => {
-        expect((await post(body)).status).toBe(422);
+        const r = await post(body);
+        expect([r.status, r.headers.get('cache-control')]).toEqual([422, 'no-store']);
         expect(kv.size).toBe(0);
     });
     it('a good feed is stored, cleaned, under its own key → 200 { ok, made }', async () => {
@@ -467,6 +481,41 @@ describe('POST /api/own: the Mac\'s second way in (a gist outage or a broken gh 
         kv.set('ftb:lg:own', JSON.stringify({ data: kept, savedAt: ago(2) }));
         await post(feed(26));
         expect((await get('')).made).toBe(kept.made);
+    });
+    // red team r2 29 Nov: the newest valid copy the instance can read wins, and an older one never overwrites it
+    it('GET: the store cannot be read and the gist copy is older than the /tmp copy → the /tmp copy, which stays', async () => {
+        const kept = publicOwn(feed(2));
+        saveLastGood('own', kept);
+        gist = { status: 200, body: feed(10) };
+        readDown = true;
+        expect((await get('')).made).toBe(kept.made);
+        expect(loadLastGood('own').data.made).toBe(kept.made);
+    });
+    it('GET: gist down → of the two last-good copies, the one made later (here the KV one), whatever the /tmp copy holds', async () => {
+        saveLastGood('own', publicOwn(feed(26)));
+        const kept = publicOwn(feed(2));
+        kv.set('ftb:lg:own', JSON.stringify({ data: kept, savedAt: ago(2) }));
+        expect((await get('')).made).toBe(kept.made);
+    });
+    it('GET: gist down → a last-good copy that fails the allow-list is never served', async () => {
+        saveLastGood('own', { ...publicOwn(feed(2)), v: 2 });
+        const kept = publicOwn(feed(5));
+        kv.set('ftb:lg:own', JSON.stringify({ data: kept, savedAt: ago(5) }));
+        expect((await get('')).made).toBe(kept.made);
+        kv.delete('ftb:lg:own');
+        expect(await get('')).toMatchObject({ made: null, alarms: [], _meta: { source: 'Unavailable' } });
+    });
+    it('GET: a gist body that is no JSON → a fixed message, never the parser\'s words or a piece of the body (those go to the server log)', async () => {
+        const log = jest.spyOn(console, 'error').mockImplementation(() => {});
+        gist = { status: 200, get body() { throw new SyntaxError('Unexpected token \'S\', ..."note":SECRET1-under"... is not valid JSON'); } };
+        const none = await get('?_fail=lastgood');
+        expect(none._meta.messages).toEqual(['feed unreadable']);
+        saveLastGood('own', publicOwn(feed(2)));
+        const lg = await get('');
+        for (const b of [none, lg]) expect(JSON.stringify(b)).not.toMatch(/SECRET1|Unexpected|JSON/);
+        expect(lg._meta.messages.join(' ')).toContain('feed unreadable');
+        expect(JSON.stringify(log.mock.calls)).toMatch(/SECRET1/);
+        log.mockRestore();
     });
     it('GET: gist down + the pushed copy is the same run as the last-good copy → the pushed copy, not flagged', async () => {
         const f = feed(2);

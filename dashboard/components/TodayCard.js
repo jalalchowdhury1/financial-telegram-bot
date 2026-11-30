@@ -188,7 +188,7 @@ export default function TodayCard({ sig, tick, bust }) {
                     {own && (ch.slide || ch.fall || ch.book || ch.dips) ? <AlarmCharts alarms={own.alarms} charts={ch} /> : own ? own.alarms.map((a) => (
                         <div key={a.id} className={`v2-sh-row v2-tc-row is-${a.state}`}><span>{a.name}</span><span><b>{a.state === 'ok' ? 'quiet' : a.state}</b>{a.note}</span></div>
                     )) : null}
-                    <Say lines={own ? ['Checked each morning on what you own.', bk && 'Composer was not read today: our own engine\'s numbers.', ...(!ch.dips && own.alarms.some((a) => a.id === 'dip' && a.state === 'tripped')
+                    <Say lines={own ? ['Checked each morning on what you own.', bk && 'Composer was not read today.', bk && 'Its saved numbers, moved on by our own engine.', ...(!ch.dips && own.alarms.some((a) => a.id === 'dip' && a.state === 'tripped')
                         ? ['Dip engine: the dip buys added up to a loss.', 'Normal only in a crash like 2001 or 2008.', 'Stays lit about 2 months after.'] : [])]
                         : ['The morning check could not be read.', 'Missing, broken or over 30 h old.']} />
                 </Sheet>

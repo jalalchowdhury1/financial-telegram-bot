@@ -126,6 +126,8 @@ const json = (body, status = 200, headers = { 'cache-control': 'no-store' }) => 
  *        largely stale content and let it outlive the 7-day window indefinitely.
  * @param {any} [opts.fallback]          safe default if there is no last-good either
  * @param {number} [opts.maxStaleMs]     max age of a last-good copy to serve (default 7 days)
+ * @param {(payload:any)=>number|null} [opts.rank]  for a route whose copies carry their own stamp (/api/own: `made`):
+ *        both last-good copies are read, one it gives no number is never served, and the higher one answers.
  * @param {(payload:any, savedAt:string)=>boolean} [opts.preferNewer]  for a payload that
  *        is NOT good (e.g. /api/spy's flagged-stale build holding yesterday's close):
  *        return true when it is newer than a last-good copy saved at `savedAt`, and it is
@@ -169,10 +171,17 @@ export async function serve(key, produce, opts = {}) {
         hasErrors: true,
         messages: [...(candidate._meta?.messages || []), `${tier} last-known-good (${copy.savedAt}) is older; serving the newer flagged build`],
     }));
+    const rank = (c) => { const n = c ? opts.rank(c.data) : null; return Number.isFinite(n) ? n : null; };
     const degraded = async (why, candidate = null) => {
-        const lg = readLG(key, maxStaleMs);
+        let lg = readLG(key, maxStaleMs), kvlg;
+        if (opts.rank) {
+            kvlg = await readKV(key, maxStaleMs);
+            const a = rank(lg), b = rank(kvlg);
+            if (a === null || (b !== null && b > a)) lg = null;
+            if (b === null) kvlg = null;
+        }
         if (lg) return newerThan(candidate, lg) ? serveCandidate(candidate, lg, '/tmp') : json(withStale(lg, `${why}; serving last-known-good`));
-        const kvlg = await readKV(key, maxStaleMs);
+        if (!opts.rank) kvlg = await readKV(key, maxStaleMs);
         if (kvlg) return newerThan(candidate, kvlg) ? serveCandidate(candidate, kvlg, 'KV') : json(withStaleKV(kvlg, `${why}; /tmp copy missing; serving KV last-known-good`));
         const lr = await runLastResort();
         if (lr) return json(asStale(lr, `${why} + no cache; serving last-resort fallback`));

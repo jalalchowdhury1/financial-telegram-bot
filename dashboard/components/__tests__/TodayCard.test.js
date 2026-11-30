@@ -9,7 +9,7 @@ const show = async (src) => {
     return screen.findByText('4 quiet');
 };
 const head = () => screen.getByRole('dialog').querySelector('.v2-aa-title p').textContent;
-const FOOT = 'Composer was not read today: our own engine\'s numbers.';
+const FOOT = 'Its saved numbers, moved on by our own engine.';   // 29 Nov round 3: a backup day is Composer's saved curves + the engine's moves since, not the engine's own numbers
 
 it('backup numbers: the Alarms and Race sheets end their subtitle with it, the Alarms sheet adds one foot line', async () => {
     fireEvent.click(await show('backup'));

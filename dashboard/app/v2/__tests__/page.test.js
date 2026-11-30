@@ -690,6 +690,14 @@ describe('the top line', () => {
                 fireEvent.click(within(d).getByRole('button', { name: /Ballast slide/ }));
                 expect(d.querySelector('.v2-tcc-why').textContent).toBe('Trips when the ballast is down 25%+ in 6 months or 33%+ in 12.');
             });
+            // red team r2 29 Nov: a why-line is one line that fits 390 px (no ellipsis), and a quiet row says what trips it, never as a fact
+            it('Alarms: the book and dip why-lines fit one short line each; the dip one is worded as the condition', async () => {
+                const d = await open('alarms');
+                const why = (name) => { fireEvent.click(within(d).getByRole('button', { name })); return [...d.querySelectorAll('.v2-tcc-why')].map((p) => p.textContent); };
+                expect(why(/Book v old ballast/)).toEqual(['A strike: in a Main fall, your book ends', "3+ pts behind the old ballast's.", 'Two strikes inside 3 years trips it.']);
+                fireEvent.click(within(d).getByRole('button', { name: /Book v old ballast/ }));
+                expect(why(/Dip engine/)).toEqual(['Trips when the last 40 dip days add up to a loss.', 'Normal only in a crash like 2001 or 2008.', 'Stays lit about 2 months after.']);
+            });
             it('Alarms: a tripped alarm starts open in amber; an unread one is its row only', async () => {
                 const f = { ...feed, alarms: feed.alarms.map((a) => ({ ...a, state: { ballast1: 'tripped', ballast3: 'unread' }[a.id] || a.state, note: a.id === 'ballast3' ? 'old ballast behind' : a.note })) };
                 const d = await open('alarms', f);

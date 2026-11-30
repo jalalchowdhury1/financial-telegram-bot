@@ -6,7 +6,7 @@
  * answer from an allow-list, field by field: nothing else in the gist file can ever reach the site.
  */
 const STATES = ['ok', 'tripped', 'unread'];
-const STAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?(\.\d+)?(Z|[+-]\d{2}:\d{2})$/;
+const STAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?(\.\d{1,9})?(Z|[+-]\d{2}:\d{2})$/;
 const AHEAD_MS = 3600e3;                                 // a stamp further ahead than this is a broken clock: it would never go stale
 const isDate = (s) => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s);
 const isId = (s) => typeof s === 'string' && /^[a-z0-9_-]{1,16}$/.test(s);
@@ -25,8 +25,8 @@ function alarm(a) {
     return { id: a.id, name: a.name, state: a.state, note: a.note };
 }
 
-function race(r) {
-    if (!r || !isDate(r.start) || !Number.isInteger(r.day) || r.day < 0 || r.day > 5000 || !Array.isArray(r.rows) || !r.rows.length || r.rows.length > 6) return null;
+function race(r, asof) {
+    if (!r || !isRealDate(r.start) || r.start > asof || !Number.isInteger(r.day) || r.day < 0 || r.day > 5000 || !Array.isArray(r.rows) || !r.rows.length || r.rows.length > 6) return null;
     const rows = r.rows.map((x) => (x && isId(x.id) && isText(x.name, 20) && pts(x.vs) && pts(x.fall)
         ? { id: x.id, name: x.name, vs: Math.round(x.vs * 10) / 10, fall: Math.round(x.fall * 10) / 10 } : null));
     return rows.every(Boolean) ? { start: r.start, day: r.day, rows } : null;
@@ -51,34 +51,34 @@ const arr = (a, lo, hi, ok) => Array.isArray(a) && a.length >= lo && a.length <=
 const rises = (ds) => ds.every((d, i) => isRealDate(d) && (!i || d > ds[i - 1]));
 const inR = (lo, hi) => (x) => Number.isFinite(x) && x >= lo && x <= hi;
 const neg = (x) => pts(x) && x < 0;
-const side = (o) => (o && (o.last === null || isRealDate(o.last)) && Number.isInteger(o.year) && o.year >= 0 && o.year <= 252 ? { last: o.last, year: o.year } : null);
+const side = (o, day) => (o && (o.last === null || (isRealDate(o.last) && o.last <= day)) && Number.isInteger(o.year) && o.year >= 0 && o.year <= 252 ? { last: o.last, year: o.year } : null);
 
 /**
  * The pop-ups' charts (contract "## charts"): each part rebuilt alone, null when it fails; a bad cal drops every part counted on it.
  * Kinds, points and percent only; the slide / fall lines are the watch's own tripwires, never one of Main's rules.
  */
-function charts(c, asof, race) {
+function charts(c, asof, race, day) {   // day = the day the feed was made: the price pack can be a close ahead of asof, never ahead of that
     if (!c || typeof c !== 'object' || Array.isArray(c)) return null;
     const cal = arr(c.cal, 2, 120, isDate) && rises(c.cal) && c.cal[c.cal.length - 1] === asof ? [...c.cal] : null;
     const n = cal ? cal.length : -1, per = (a, ok) => arr(a, n, n, ok), { holds: h, rules: r, near: g, on: o, slide: s, fall: f, book: b, race: x } = c;
     const k = h && arr(h.kinds, 1, 6, (v) => KINDS.includes(v)) && once(h.kinds) ? h.kinds.length : 0;
     const row = (p) => arr(p, k, k, (v) => Number.isInteger(v) && v >= 0 && v <= 100) && inR(95, 105)(p.reduce((t, v) => t + v, 0));
     const ids = race ? race.rows.map((y) => y.id) : [];
-    const lead = race && x?.lead && typeof x.lead === 'object' && Object.keys(x.lead).length === ids.length && arr(x.days, 1, 260, isDate) && rises(x.days)
+    const lead = race && x?.lead && typeof x.lead === 'object' && Object.keys(x.lead).length === ids.length && arr(x.days, 1, 260, isDate) && rises(x.days) && x.days[x.days.length - 1] <= day
         && ids.every((id) => arr(x.lead[id], x.days.length, x.days.length, pts));
     return {
         cal,
-        live: isRealDate(c.live) ? c.live : null,
+        live: isRealDate(c.live) && c.live <= asof ? c.live : null,
         holds: k && per(h.pct, row) ? { kinds: [...h.kinds], pct: h.pct.map((p) => [...p]) } : null,
         rules: r && arr(r.dip, 1, 6, inR(0, 100)) && arr(r.hot, 1, 12, inR(0, 100)) && [r.dip, r.hot].every((a) => a.every((v, i) => !i || v >= a[i - 1])) ? { dip: [...r.dip], hot: [...r.hot] } : null,
         near: g && per(g.gap, (v) => v === null || inR(0, 100)(v)) && typeof g.side === 'string' && g.side.length === n && /^[dh-]*$/.test(g.side)
             && g.gap.every((v, i) => (v === null) === (g.side[i] === '-')) ? { gap: [...g.gap], side: g.side } : null,
-        on: o && side(o.dip) && side(o.hot) ? { dip: side(o.dip), hot: side(o.hot) } : null,
-        dips: arr(c.dips, 1, 40, (d) => Array.isArray(d) && pts(d[1])) && rises(c.dips.map((d) => d[0])) ? c.dips.map((d) => [d[0], d[1]]) : null,
+        on: o && side(o.dip, day) && side(o.hot, day) ? { dip: side(o.dip, day), hot: side(o.hot, day) } : null,
+        dips: arr(c.dips, 1, 40, (d) => Array.isArray(d) && pts(d[1])) && rises(c.dips.map((d) => d[0])) && c.dips[c.dips.length - 1][0] <= day ? c.dips.map((d) => [d[0], d[1]]) : null,
         slide: s && per(s.r6, (v) => v === null || pts(v)) && neg(s.line) && neg(s.line12) && (s.r12 === null || pts(s.r12)) ? { r6: [...s.r6], line: s.line, r12: s.r12, line12: s.line12 } : null,
         fall: f && per(f.main, inR(-100, 0)) && neg(f.line) ? { main: [...f.main], line: f.line } : null,
         book: b && per(b.vs, pts) ? { vs: [...b.vs] } : null,
-        race: lead && isRealDate(x.check) ? { days: [...x.days], lead: Object.fromEntries(ids.map((id) => [id, [...x.lead[id]]])), check: x.check } : null,
+        race: lead && isRealDate(x.check) && x.check > race.start ? { days: [...x.days], lead: Object.fromEntries(ids.map((id) => [id, [...x.lead[id]]])), check: x.check } : null,   // check is a day ahead: after the start, never held to asof
     };
 }
 
@@ -86,18 +86,18 @@ function charts(c, asof, race) {
  * What /api/own relays, rebuilt from the allow-list (v, made, asof, holds[kind,pct], near{gap,side}, alarms[id,name,state,note], race{start,day,rows[id,name,vs,fall]}, charts, src),
  * or null when the feed is not one the card can trust. A race, holds or near that fails its checks is dropped alone (null); the feed fails on
  * anything the job cannot write: not exactly the four alarms, a name or note off the list, a race runner off the list or twice, a holds kind
- * twice, or an asof that is no calendar date or after the day it was made. src is 'backup' (our own engine stood in for Composer) or null.
+ * twice, or an asof that is no calendar date or after the day it was made. src is 'backup' (Composer was not read: its saved curves, carried on by our own engine) or null.
  */
 export function publicOwn(s, now = Date.now()) {
-    if (!s || s.v !== 1 || typeof s.made !== 'string' || !STAMP.test(s.made) || !(Date.parse(s.made) <= now + AHEAD_MS)) return null;
+    if (!s || s.v !== 1 || typeof s.made !== 'string' || !STAMP.test(s.made) || !isRealDate(s.made.slice(0, 10)) || !(Date.parse(s.made) <= now + AHEAD_MS)) return null;
     if (!isRealDate(s.asof) || s.asof > s.made.slice(0, 10) || !Array.isArray(s.alarms) || s.alarms.length !== 4) return null;
     const alarms = s.alarms.map(alarm);
     if (!alarms.every(Boolean) || !once(alarms.map((a) => a.id))) return null;
     if (Array.isArray(s.holds) && !once(s.holds.map((x) => x?.kind))) return null;
     const rows = Array.isArray(s.race?.rows) ? s.race.rows : [];
     if (!once(rows.map((x) => x?.id)) || rows.some((x) => RUNNERS[x?.id] !== x?.name)) return null;
-    const r = race(s.race);
-    return { v: 1, made: s.made, asof: s.asof, holds: holds(s.holds), near: near(s.near), alarms, race: r, charts: charts(s.charts, s.asof, r), src: s.src === 'backup' ? 'backup' : null };
+    const r = race(s.race, s.asof);
+    return { v: 1, made: s.made, asof: s.asof, holds: holds(s.holds), near: near(s.near), alarms, race: r, charts: charts(s.charts, s.asof, r, s.made.slice(0, 10)), src: s.src === 'backup' ? 'backup' : null };
 }
 
 export const validateOwn = (s, now = Date.now()) => publicOwn(s, now) !== null;
