@@ -72,6 +72,11 @@ jobs:
         working-directory: dashboard
         run: npm test -- --watchAll=false
 
+      # 29 Nov 79/81: /api/own got a new live tier ('push') the nightly drill never switched off.
+      # A route.js that adds a tier without its ?_fail= switch in fault_matrix.py stops here (stdlib only).
+      - name: Fault drill switches every live tier
+        run: python3 -m unittest -k LiveTierSwitches tests/test_fault_matrix_upstream.py
+
       - name: Trigger the Vercel deploy hook
         env:
           HOOK: ${{ secrets.VERCEL_DEPLOY_HOOK }}
