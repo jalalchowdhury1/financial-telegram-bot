@@ -1903,6 +1903,7 @@ Now: fewer than 756 bars → the Sheet's own 3Y return (`_sheet_return_3y`) → 
     Both tier-2s reproduce FRED EXACTLY (verified against live data 2026-07-25):
     Treasury 4.69 − 4.33 = **0.36** = `T10Y2Y`; BLS June 2026 = **4.2%** = `UNRATE`.
     Treasury serves ONE calendar year per request, so we fetch the current + prior year.
+    URL (1 Dec 2026 site rebuild, old `daily-treasury-rates.csv/<year>/all` = 404): `…/interest-rates/daily-treasury-rate-archives/par-yield-curve-rates-<year>.csv`, backup `…/current-month/par-yield-curve/csv/current-month.csv`. If it moves again, read the TextView page's `dfu-textview` JS for the new paths; `sources.test.js` pins the URL.
     - **⚠️ `fredgraph.csv` (tier 3 everywhere) IS A PHANTOM — never count it as redundancy.**
       The intent was that it shares FRED's servers but not its api key, so it would survive a
       revoked key. **It works in local `next dev` (3107 pts) and FAILS on Vercel**

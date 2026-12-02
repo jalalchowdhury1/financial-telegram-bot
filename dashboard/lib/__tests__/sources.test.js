@@ -1,4 +1,4 @@
-import { yahooChart, coingeckoPrice, dbnomicsFred, dailyChange, dxyFromUsdRates, polygonDaily, fredObservations, krakenSpot, fawazRates, cnbcQuotes, cnbcHistory, goldApiSpot, nasdaqQuote } from '../sources';
+import { yahooChart, coingeckoPrice, dbnomicsFred, dailyChange, dxyFromUsdRates, polygonDaily, fredObservations, krakenSpot, fawazRates, cnbcQuotes, cnbcHistory, goldApiSpot, nasdaqQuote, treasuryYieldCurveCsv } from '../sources';
 
 // Mock the network: proxyFetch -> global.fetch. Return ok + json()/text().
 function mockFetch(payload, { text = false } = {}) {
@@ -240,5 +240,29 @@ describe('nasdaqQuote', () => {
     test('throws without a usable date', async () => {
         mockFetch({ data: { primaryData: { lastSalePrice: '$778.57', percentageChange: '+0.60%', lastTradeTimestamp: 'N/A' } } });
         await expect(nasdaqQuote('SPY')).rejects.toThrow(/unusable/);
+    });
+});
+
+// Known-bad replay (1 Dec 2026): Treasury's site rebuild 404'd the old daily-treasury-rates.csv
+// URL, so 10Y/2Y fell to FRED a session late and market-extra went red every evening.
+describe('treasuryYieldCurveCsv', () => {
+    const CSV = 'Date,"1 Mo","2 Yr","10 Yr"\n12/01/2026,4.30,4.84,5.06';
+    const NOT_FOUND = '<!doctype html><title>404 Page not found | U.S. Department of the Treasury</title>';
+    const reply = (status, body) => ({ ok: status === 200, status, statusText: String(status), text: async () => body });
+    test('reads the yearly archive file, never the retired daily-treasury-rates.csv URL', async () => {
+        global.fetch = jest.fn(async () => reply(200, CSV));
+        await expect(treasuryYieldCurveCsv(2025)).resolves.toBe(CSV);
+        const url = global.fetch.mock.calls[0][0];
+        expect(url).toContain('/daily-treasury-rate-archives/par-yield-curve-rates-2025.csv');
+        expect(url).not.toContain('daily-treasury-rates.csv');
+    });
+    test('archive 404 -> current-month file for this year (second path)', async () => {
+        const y = new Date().getUTCFullYear();
+        global.fetch = jest.fn(async (url) => (url.includes('current-month') ? reply(200, CSV) : reply(404, NOT_FOUND)));
+        await expect(treasuryYieldCurveCsv(y)).resolves.toBe(CSV);
+    });
+    test('a 200 HTML page is named as moved, not parsed as an empty CSV', async () => {
+        global.fetch = jest.fn(async () => reply(200, NOT_FOUND));
+        await expect(treasuryYieldCurveCsv(2025)).rejects.toThrow(/not a CSV .*moved again/);
     });
 });

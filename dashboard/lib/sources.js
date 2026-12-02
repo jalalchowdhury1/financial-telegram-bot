@@ -323,10 +323,23 @@ export async function fredObservations(seriesId, apiKey, { limit = 400, revalida
  * Keyless and unthrottled, but strictly one year per request — callers that want
  * a multi-year history fetch several years and concatenate.
  */
+// Treasury's site rebuild (by 1 Dec 2026) 404s the old `daily-treasury-rates.csv/<year>/all`
+// URL: 10Y/2Y sat on FRED, a session late, and market-extra went red each evening. These are
+// the files Treasury's own TextView page reads now; the current-month file is the second path.
+const TREASURY_RATES = 'https://home.treasury.gov/resource-center/data-chart-center/interest-rates';
 export async function treasuryYieldCurveCsv(year, { revalidate = 1800, timeout = 8000 } = {}) {
-    const url = `https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rates.csv/${year}/all`
-        + `?type=daily_treasury_yield_curve&field_tdr_date_value=${year}&page&_format=csv`;
-    return withRetry(() => fetchText(url, { revalidate, timeout }), { tries: 2 });
+    const urls = [`${TREASURY_RATES}/daily-treasury-rate-archives/par-yield-curve-rates-${year}.csv`];
+    if (Number(year) === new Date().getUTCFullYear()) urls.push(`${TREASURY_RATES}/current-month/par-yield-curve/csv/current-month.csv`);
+    let err;
+    for (const url of urls) {
+        try {
+            const text = await withRetry(() => fetchText(url, { revalidate, timeout }), { tries: 2 });
+            // A moved file can answer 200 with an HTML page: name it, never parse it as "no rows".
+            if (!/^﻿?\s*"?Date"?,/.test(text)) throw new Error(`Treasury yield CSV is not a CSV at ${url} (moved again?)`);
+            return text;
+        } catch (e) { err = e; }
+    }
+    throw err;
 }
 
 /**

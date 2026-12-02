@@ -95,7 +95,7 @@ jest.mock('../fetcher', () => ({
     }),
     fetchText: jest.fn(async (url) => {
         seen.push(url);
-        if (hit(url, 'home.treasury.gov')) { failIf(url, 'treasury'); return url.includes('/2026/') ? TREASURY_2026 : TREASURY_2025; }
+        if (hit(url, 'home.treasury.gov')) { failIf(url, 'treasury'); return url.includes('-2026.csv') ? TREASURY_2026 : TREASURY_2025; }
         if (hit(url, 'freddiemac.com')) { failIf(url, 'pmms'); return PMMS; }
         throw new Error(`unexpected ${url}`);
     }),
@@ -253,7 +253,7 @@ describe('/api/market-extra direct tiers (Lambda down)', () => {
         expect(b.rates.mortgageRate).toMatchObject({ current: 7.4, lastDate: '2026-10-08' });
         expect(b.commodities.cl).toMatchObject({ current: 91.66, lastDate: '2026-10-09' });
         // 10Y + 2Y share ONE Treasury download per year.
-        expect(seen.filter((u) => u.includes('home.treasury.gov') && u.includes('/2026/'))).toHaveLength(1);
+        expect(seen.filter((u) => u.includes('home.treasury.gov') && u.includes('-2026.csv'))).toHaveLength(1);
     });
 
     test.each([
