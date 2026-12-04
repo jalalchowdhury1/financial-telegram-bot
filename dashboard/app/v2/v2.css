@@ -1358,6 +1358,29 @@ body:has(.v2) { background: #0b0c0e; }
 .v2-cb-now { overflow: hidden; text-overflow: ellipsis; font-size: 12px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
 .v2-cb-now.is-half { color: var(--ink); }
 .v2-cb-now.tone-good { font-weight: 600; }
+.v2-cb-foot { display: flex; justify-content: flex-end; margin-right: -8px; }
+.v2-cb-recbtn { all: unset; cursor: pointer; padding: 5px 8px; border-radius: 6px; font: 500 11.5px var(--sans); color: var(--ink-3); white-space: nowrap; }
+.v2-cb-recbtn:hover:not(:disabled) { color: var(--ink); background: rgb(255 255 255 / .05); }
+.v2-cb-recbtn:focus-visible { outline: 1px solid var(--line-2); }
+.v2-cr-scroll { overflow-x: auto; }
+.v2-cr-row { all: unset; }
+.v2-cr-head, .v2-cr-row { display: grid; grid-template-columns: 92px minmax(160px, 1fr) 62px 92px 104px; column-gap: 14px; align-items: center; min-width: 580px; box-sizing: border-box; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.v2-cr-head { padding: 0 6px 6px; font-size: 11px; color: var(--ink-3); }
+.v2-cr-head span:nth-child(n+3), .v2-cr-row > :nth-child(n+3) { text-align: right; }
+.v2-cr-row { width: 100%; padding: 8px 6px; border-top: 1px solid var(--line); border-radius: 0; font-size: 12.5px; color: var(--ink); cursor: pointer; }
+.v2-cr-row:hover:not(:disabled) { background: rgb(255 255 255 / .04); }
+.v2-cr-row:disabled { cursor: default; }
+.v2-cr-row:focus-visible { outline: 1px solid var(--line-2); }
+.v2-cr-row.is-old { opacity: .55; }
+.v2-cr-row b { font-weight: 600; }
+.v2-cr-row b.is-live { color: var(--accent); }
+.v2-cr-name { overflow: hidden; text-overflow: ellipsis; font-weight: 500; }
+.v2-cr-cut { min-width: 580px; box-sizing: border-box; padding: 14px 6px 8px; border-top: 1px solid var(--line); font-size: 11px; color: var(--ink-3); white-space: nowrap; }
+@media (max-width: 600px) {   /* a phone keeps the answer on screen: date, pair, result */
+  .v2-cr-head, .v2-cr-row { grid-template-columns: 84px minmax(0, 1fr) auto; column-gap: 10px; min-width: 0; }
+  .v2-cr-head span:nth-child(3), .v2-cr-head span:nth-child(4), .v2-cr-row > :nth-child(3), .v2-cr-row > :nth-child(4) { display: none; }
+  .v2-cr-cut { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+}
 @media (max-width: 860px) {
   .v2 .v2-combos { padding-top: 46px; }
   .v2-cb-head { display: none; }

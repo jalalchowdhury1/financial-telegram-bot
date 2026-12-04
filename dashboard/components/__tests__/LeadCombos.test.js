@@ -119,6 +119,21 @@ it('the young pair: tagged young, its forward P/E leg built from FactSet rows + 
     expect(onState.mock.calls.at(-1)[0][4]).toMatchObject({ jump: 'Lead combos', fire: expect.stringMatching(/^Fwd selloff \+ rates bullish to /) });
 });
 
+it('Track record lists every fire, the ones since the pairs were picked on top, and a row opens that proof', async () => {
+    render(<LeadCombos spy={null} />);
+    await waitFor(() => expect(row('Jobs fine + CAD slump').textContent).toMatch(/Bullish to/));
+    fireEvent.click(screen.getByRole('button', { name: 'Track record' }));
+    const sheet = await screen.findByRole('dialog', { name: 'Track record' });
+    const lines = [...sheet.querySelectorAll('.v2-cr-row')];
+    expect(lines.length).toBeGreaterThan(0);
+    expect(lines.map((l) => l.firstChild.textContent)).toEqual([...lines].map((l) => l.firstChild.textContent).sort((a, b) => new Date(b) - new Date(a))); // newest first
+    expect(sheet.querySelectorAll('.v2-cr-row:not(.is-old)').length).toBe(lines.filter((l) => new Date(l.firstChild.textContent) > new Date('2026-10-31T23:59:59Z')).length);
+    expect(sheet.querySelector('.v2-aa-title p').textContent).toMatch(/^Since picked Oct 31, 2026 · \d+ fired · \d+ finished/);
+    fireEvent.click(lines[0]);
+    expect(await screen.findByRole('dialog', { name: lines[0].querySelector('.v2-cr-name').textContent })).toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: 'Track record' })).toBeNull();
+});
+
 it('says N/A when a file is missing, and never crashes', async () => {
     delete FILES.tnx;
     render(<LeadCombos spy={null} />);

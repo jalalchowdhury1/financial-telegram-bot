@@ -420,6 +420,7 @@ behave differently, it gets a v2-only prop (`race` on FactorRow, `asCards` on `p
     week's survey is far from the sheet's last. A quiet AAII counts only when those days reach the last 5.
   - VIX: not last visit's saved copy (`saved('sheets')`) and not a field the server marked stale. A refresh
     that fails after the feed landed flips `saved` too, and the items drop on that re-render.
+  - Lead combos "Track record" (card foot, `components/ComboRecord.js`, 4 Dec 2026): every fire of every pair with SPY 6 months after, newest first; fires after `COMBOS_PICKED` (lib/signalStudy.js, the day the search kept the pairs) sit on top as the out-of-sample record, older ones dimmed. Computed from the same series as the card, nothing stored. A pair added later needs its own pick date.
   - Lead combos: a pair whose newest reading is more than 5 days old says N/A (`…` while `/api/history` is on
     its way). A fire stays true: it speaks for 6 months. A `young` pair joins the line only while it fires.
   - A card that crashes or unmounts sends `onState(null)`, never leaves its last state behind.

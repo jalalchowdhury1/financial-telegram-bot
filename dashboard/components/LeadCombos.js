@@ -3,12 +3,14 @@
  * v2 "Lead combos": the pairs of dashboard stats that, past their lines together, led to a good next
  * 6 months (lib/signalStudy.js COMBOS). One row each: both legs as meters filling toward their line,
  * SPY's average 6 months after every past signal, and today's state. Tap a row for the proof
- * (components/SignalStudy.js). The baked files load after first paint; the 90-day sheet series
+ * (components/SignalStudy.js); "Track record" lists every fire, the ones since the pairs were picked on top
+ * (components/ComboRecord.js). The baked files load after first paint; the 90-day sheet series
  * carries each leg up to today. The young pair's forward P/E = FactSet's weekly rows (ValuationLens
  * loadFwd) made daily with SPY (lib/valuation.js fwdDaily).
  */
 import { useEffect, useMemo, useState } from 'react';
 import SignalStudy from './SignalStudy';
+import ComboRecord from './ComboRecord';
 import { useSeries } from './MarkProvider';
 import { decodeLong } from '../lib/longHistory';
 import { loadFwd } from './ValuationLens';
@@ -35,6 +37,7 @@ export default function LeadCombos({ spy, waiting, onState }) {
     const [files, setFiles] = useState(null); // {key: points} | false when a file failed
     const [fwd, setFwd] = useState(null); // FactSet's weekly rows | false when unavailable
     const [open, setOpen] = useState(null);
+    const [rec, setRec] = useState(false);
 
     useEffect(() => {
         let live = true;
@@ -50,7 +53,8 @@ export default function LeadCombos({ spy, waiting, onState }) {
         const today = new Date().toLocaleDateString('en-CA');
         const recent = new Date(Date.now() - 5 * DAY).toLocaleDateString('en-CA');
         const s = files['spy-daily'].map((p) => ({ date: p.date, price: p.value }));
-        const fwdPts = fwd ? fwdDaily(fwd, tail(s, (spy || []).map((p) => ({ date: p.date, price: p.price })))).map((d) => ({ date: d.date, value: d.pe })) : [];
+        const sLive = tail(s, (spy || []).map((p) => ({ date: p.date, price: p.price }))); // to today: a new fire has a start price
+        const fwdPts = fwd ? fwdDaily(fwd, sLive).map((d) => ({ date: d.date, value: d.pe })) : [];
         return COMBOS.map((c) => {
             const pts = comboSeries(c, ...c.legs.map((l) => (l.key === FWD ? fwdPts : tail(files[l.key], sheetPts(series, l.key)))));
             const end = pts[pts.length - 1];
@@ -58,7 +62,7 @@ export default function LeadCombos({ spy, waiting, onState }) {
             const last = signalEpisodes(pts, 1).pop();
             const until = now?.value >= 1 ? plusMonthsIso(today, 6) : last && plusMonthsIso(last.date, 6); // past both lines today: still firing, like AAII
             const { stats, base } = signalStudy(pts, s, 6, 1) || {};
-            return { c, pts, now, until: until >= today ? until : null, stats, base };
+            return { c, pts, now, until: until >= today ? until : null, stats, base, eps: signalStudy(pts, sLive, 6, 1)?.episodes || [] };
         });
     }, [files, series, fwd, spy]);
 
@@ -109,6 +113,10 @@ export default function LeadCombos({ spy, waiting, onState }) {
                     </button>
                 );
             })}
+            <div className="v2-cb-foot">
+                <button type="button" className="v2-cb-recbtn" aria-haspopup="dialog" disabled={!rows} onClick={() => setRec(true)}>Track record</button>
+            </div>
+            {rec && rows && <ComboRecord rows={rows} onPick={(id) => { setRec(false); setOpen(id); }} onClose={() => setRec(false)} />}
             {sel && (
                 <SignalStudy id={`combo-${sel.c.id}`} src={own ? [] : sel.c.legs.map((l) => `/history/${l.key}.json`)} join={own ? () => sel.pts : (...f) => comboSeries(sel.c, ...f)}
                     line={1} horizons={[1, 3, 6, 12]} start={6} title={sel.c.name}

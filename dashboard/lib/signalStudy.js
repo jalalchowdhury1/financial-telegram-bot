@@ -57,6 +57,8 @@ export function signalEpisodes(points, line) {
  * SIGNALS). `pf` = `pt` with FactSet's forward P/E (key `fwdPe`: made daily by LeadCombos, not a /history file),
  * 7 for 7 since 2011, too few to tell from luck.
  */
+/** The day the search kept these pairs: a fire after it is out of sample (components/ComboRecord.js). */
+export const COMBOS_PICKED = '2026-10-31';
 export const COMBOS = [
     { id: 'fo', name: 'Fear + oil crash', tip: 'AAII 20+ while oil is down 15%+ on the year.',
         legs: [{ key: 'aaiiDiff', label: 'AAII', line: 20 }, { key: 'cl', label: 'Oil 1y', days: 365, pct: true, line: -15 }] },
@@ -133,8 +135,8 @@ export function signalStates(files, spy) {
 }
 
 /**
- * `{ episodes, stats, base, avgPath }` for one horizon. Each episode: `{date, value, ret, low, live,
- * path:[{x 0..1, r}]}`; `ret`/`low` are SPY's change at the end of the window (so far, when live)
+ * `{ episodes, stats, base, avgPath }` for one horizon. Each episode: `{date, value, ret, low, live, p0, end,
+ * path:[{x 0..1, r}]}`; `p0` = SPY at the start, `end` = the window's last day, `ret`/`low` are SPY's change at the end of the window (so far, when live)
  * and its worst point inside it. Live episodes stay out of `stats` and `avgPath`.
  */
 export function signalStudy(points, spy, months, line) {
@@ -154,7 +156,7 @@ export function signalStudy(points, spy, months, line) {
         if (!path.length) return null; // SPY's next day is past the window's end (a gap in the file)
         const step = Math.ceil(path.length / 90); // ≤ ~90 points a line
         return {
-            ...e, live: lastSpy < end, ret: path[path.length - 1].r, low,
+            ...e, live: lastSpy < end, ret: path[path.length - 1].r, low, p0, end,
             path: path.filter((_, k) => k % step === 0 || k === path.length - 1),
         };
     }).filter(Boolean);
