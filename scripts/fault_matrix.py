@@ -220,6 +220,27 @@ def sheets_3y_agree():
     return out
 
 
+def agree_checks_with_retry():
+    """The sheet / signals / FRED-extras checks get the same ONE calm re-try (30 s) as a failed
+    case. 3 Dec 2026: SPY_DAILY_MOVE's 3Y cell read '#N/A' once (a GOOGLEFINANCE blip) and,
+    with no re-try here, turned the night red. A check that fails twice still FAILs."""
+    fns = (sheets_3y_agree, signals_agree, fred_extras_agree)
+    out = [fn() for fn in fns]
+    if all(ok for res in out for ok, _ in res):
+        return out
+    time.sleep(30)
+    for i, (fn, first) in enumerate(zip(fns, out)):
+        if all(ok for ok, _ in first):
+            continue
+        again = fn()
+        if len(again) != len(first):  # the list itself changed shape: the fresh read stands alone
+            out[i] = again
+            continue
+        out[i] = [a if a[0] else (ok, f'{m} (re-try; 1st try: {a[1][:200]})' if ok else f'{m} (failed twice)')
+                  for a, (ok, m) in zip(first, again)]
+    return out
+
+
 def signals_agree():
     """NotSoBoring/FrontRunner are computed from daily prices (dashboard lib/signals.js) with
     the sheets as backups. Checks: both computed and current; NotSoBoring equals the live
@@ -335,9 +356,7 @@ def main():
                 ok, msg, secs = check(*c)
                 results[i] = (c, (ok, f'{msg} (re-try; 1st try: {r[1][:200]})' if ok else f'{msg} (failed twice)', secs))
     ok3, msg3 = spy_3y_agrees()
-    sheet_checks = sheets_3y_agree()
-    signal_checks = signals_agree()
-    extra_checks = fred_extras_agree()
+    sheet_checks, signal_checks, extra_checks = agree_checks_with_retry()
 
     fails = [(c, r) for c, r in results if not r[0]]
     for (route, faults, expect), (ok, msg, secs) in results:

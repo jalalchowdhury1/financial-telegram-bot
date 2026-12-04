@@ -193,6 +193,47 @@ class AlertIsHtmlSafe(unittest.TestCase):
         self.assertIn("&lt;urlopen error timed out&gt;", sent[0])
 
 
+class SheetBlipGetsRetry(unittest.TestCase):
+    """FAKE sheet CSVs: one '#N/A' read (3 Dec 2026 21:40, 80/81) is re-tried, not a red night."""
+    NA = b"Ticker,SPY\n3 YR Return,#N/A\n"
+    GOOD = b"Ticker,SPY\n3 YR Return,61.19%\n"
+
+    def run_checks(self, bodies):
+        sheet = [("SPY_DAILY_MOVE", "https://example.invalid/x?a=1", "3 YR Return", False)]
+        with mock.patch.object(fault_matrix, "SHEET_3Y", sheet), \
+                mock.patch.object(fault_matrix, "fetch", return_value=(200, {"return3y": 61.0}, 1.0, None)), \
+                mock.patch("urllib.request.urlopen", side_effect=[_body(b) for b in bodies]), \
+                mock.patch.object(fault_matrix, "signals_agree", return_value=[(True, "ok")]), \
+                mock.patch.object(fault_matrix, "fred_extras_agree", return_value=[(True, "ok")]), \
+                mock.patch.object(fault_matrix.time, "sleep") as slept:
+            sheets, signals, extras = fault_matrix.agree_checks_with_retry()
+        return sheets, slept
+
+    def test_na_then_good_passes_on_retry(self):
+        sheets, slept = self.run_checks([self.NA, self.GOOD])
+        slept.assert_called_once_with(30)
+        self.assertTrue(sheets[0][0], sheets)
+        self.assertIn("re-try; 1st try", sheets[0][1])
+        self.assertIn("#N/A", sheets[0][1])
+
+    def test_na_twice_still_fails(self):
+        sheets, _ = self.run_checks([self.NA, self.NA])
+        self.assertFalse(sheets[0][0])
+        self.assertIn("failed twice", sheets[0][1])
+
+    def test_good_first_read_never_waits(self):
+        sheets, slept = self.run_checks([self.GOOD])
+        slept.assert_not_called()
+        self.assertTrue(sheets[0][0])
+
+    def test_tripwire_main_calls_no_agree_check_directly(self):
+        """A new *_agree check added straight into main() would skip the re-try (the 3 Dec hole)."""
+        import inspect
+        src = inspect.getsource(fault_matrix.main)
+        direct = sorted(set(re.findall(r"\b(\w+_agree)\(\)", src)))
+        self.assertEqual(direct, [], f"call {direct} through agree_checks_with_retry(), not directly in main()")
+
+
 class LiveTierSwitches(unittest.TestCase):
     """29 Nov 79/81: /api/own got a pushed-copy tier ('push') and the drill's 'own' copy row still switched off only
     the gist, so the pushed copy answered as live. Every live-tier switch a route reads must be off in its copy row."""

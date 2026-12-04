@@ -181,6 +181,8 @@ close on/before the SAME DATE 3 years earlier (Feb 29→28)**, as-of = the live 
   sheet swap `"SPY"` for `"INDEXSP:.INX"` in the `close` call, keep SPY's `tradetime`.
 - Guard: `scripts/fault_matrix.py sheets_3y_agree` — each sheet's 3Y within ±0.6 pt of the dashboard;
   TODAY()-pinned sheets are only checked on a session day.
+  It and every other `*_agree` check run through `agree_checks_with_retry()` (one 30 s re-try, like the
+  cases; 3 Dec 2026 a single '#N/A' read went red). A new `*_agree` check goes in there, never straight into main().
 (Stooq was removed 2026-09-01: its download endpoint sits behind a JS proof-of-work wall.)
 **Bars without a real close are dropped (2026-10-10).** yfinance's `keepna=False` only drops a bar
 when every column is NaN/0, so an evening bar with a NaN close + real volume got through; one NaN
