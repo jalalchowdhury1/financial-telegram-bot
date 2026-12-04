@@ -3,7 +3,7 @@
  * The v2 Lead combos card's "Track record": every time a pair fired (first day past both lines after 3 quiet
  * months) and what SPY did in the 6 months after, newest first. Fires after COMBOS_PICKED come first: the pairs
  * were chosen that day, so only those are out of sample; the older ones chose the lines and sit dimmed below.
- * Tap a row for that pair's proof. `rows` = LeadCombos' rows ({c, eps, now}).
+ * A fire newer than SPY's last close has no start price yet: it reads "new". Tap a row for that pair's proof. `rows` = LeadCombos' rows ({c, eps, now}).
  */
 import { useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
@@ -28,9 +28,9 @@ export default function ComboRecord({ rows, onPick, onClose }) {
         <button key={`${e.c.id}-${e.date}`} type="button" className={`v2-cr-row${cls}`} disabled={!e.can} onClick={() => onPick(e.c.id)}>
             <span>{day(e.date)}</span>
             <span className="v2-cr-name">{e.c.name}</span>
-            <span>${e.p0.toFixed(0)}</span>
+            <span>{e.p0 ? `$${e.p0.toFixed(0)}` : '—'}</span>
             <span>{day(e.end)}</span>
-            <b className={e.live ? 'is-live' : `tone-${e.ret >= 0 ? 'good' : 'bad'}`}>{pct(e.ret)}{e.live ? ' so far' : ''}</b>
+            <b className={e.live ? 'is-live' : `tone-${e.ret >= 0 ? 'good' : 'bad'}`}>{e.p0 ? `${pct(e.ret)}${e.live ? ' so far' : ''}` : 'new'}</b>
         </button>
     );
 

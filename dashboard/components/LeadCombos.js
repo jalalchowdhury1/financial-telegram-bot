@@ -62,7 +62,9 @@ export default function LeadCombos({ spy, waiting, onState }) {
             const last = signalEpisodes(pts, 1).pop();
             const until = now?.value >= 1 ? plusMonthsIso(today, 6) : last && plusMonthsIso(last.date, 6); // past both lines today: still firing, like AAII
             const { stats, base } = signalStudy(pts, s, 6, 1) || {};
-            return { c, pts, now, until: until >= today ? until : null, stats, base, eps: signalStudy(pts, sLive, 6, 1)?.episodes || [] };
+            const fresh = signalEpisodes(pts, 1).filter((e) => e.date > sLive[sLive.length - 1].date) // fired after SPY's newest close: no start price yet
+                .map((e) => ({ ...e, end: plusMonthsIso(e.date, 6), live: true }));
+            return { c, pts, now, until: until >= today ? until : null, stats, base, eps: [...(signalStudy(pts, sLive, 6, 1)?.episodes || []), ...fresh] };
         });
     }, [files, series, fwd, spy]);
 

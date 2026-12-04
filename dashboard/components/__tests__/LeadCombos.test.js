@@ -134,6 +134,17 @@ it('Track record lists every fire, the ones since the pairs were picked on top, 
     expect(screen.queryByRole('dialog', { name: 'Track record' })).toBeNull();
 });
 
+it('Track record shows a fire newer than the last SPY close as new, not missing', async () => {
+    const spy = FILES['spy-daily'];
+    serve({ ...FILES, 'spy-daily': { ...spy, t: spy.t.slice(0, 461), v: spy.v.slice(0, 461) } }); // SPY stops 40 days ago
+    render(<LeadCombos spy={null} />);
+    await waitFor(() => expect(row('Jobs fine + CAD slump').textContent).toMatch(/Bullish to/));
+    fireEvent.click(screen.getByRole('button', { name: 'Track record' }));
+    const top = (await screen.findByRole('dialog', { name: 'Track record' })).querySelector('.v2-cr-row');
+    expect(top.querySelector('.v2-cr-name').textContent).toBe('Jobs fine + CAD slump'); // the 30-day-old fire
+    expect(top.lastChild.textContent).toBe('new');
+});
+
 it('says N/A when a file is missing, and never crashes', async () => {
     delete FILES.tnx;
     render(<LeadCombos spy={null} />);
