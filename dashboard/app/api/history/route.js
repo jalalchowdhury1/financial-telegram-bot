@@ -25,7 +25,8 @@
 import { serve } from '../../../lib/store';
 import { faultsFrom, trip } from '../../../lib/faults';
 import { parseCsvLine } from '../../../lib/sheetLkg';
-import { buildDigest, buildChartSeries } from '../../../lib/marks';
+import { buildDigest, buildChartSeries, officialUsdcad } from '../../../lib/marks';
+import { fetchJson } from '../../../lib/fetcher';
 import { buildMoveDigest } from '../../../lib/whatMoved';
 import { newestRowOf } from '../../../lib/servedFreshness';
 
@@ -54,6 +55,16 @@ async function fetchSheetCsv(faults) {
     } finally {
         clearTimeout(timer);
     }
+}
+
+/** FRED's official USD/CAD days since `from` (DEXCAUS, published about a week behind); [] on any failure: the sheet's own values stay. */
+async function fredUsdcad(from, faults) {
+    const key = faults.has('fred') ? '' : process.env.FRED_API_KEY;
+    if (!key) return [];
+    try {
+        const j = await fetchJson(`https://api.stlouisfed.org/fred/series/observations?series_id=DEXCAUS&api_key=${key}&file_type=json&observation_start=${from}`, { revalidate: 1800, timeout: 6000 });
+        return (j?.observations || []).map((o) => ({ date: o.date, value: parseFloat(o.value) }));
+    } catch { return []; }
 }
 
 /** CSV text → rows of raw string cells. Header row is dropped by the date check downstream. */
@@ -88,7 +99,7 @@ export async function GET(request) {
             moves: buildMoveDigest(rows),
             // Tap a number → its chart (range chips slice it on the device). A failure here costs only the charts, never
             // the fresh digest above (no charts = plain, untappable numbers).
-            series: (() => { try { return buildChartSeries(rows); } catch { return null; } })(),
+            series: await (async () => { try { const s = buildChartSeries(rows); return officialUsdcad(s, await fredUsdcad(s.from, faults)); } catch { return null; } })(),
             _meta: {
                 source: 'Google Sheet (financial-dashboard-history, Sheet1)',
                 hasErrors: false,

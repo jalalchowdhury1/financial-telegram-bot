@@ -367,3 +367,17 @@ describe('precision — the sheet rounds, the API does not', () => {
         expect(m.runs[m.runs.length - 1]).toBe(14.92);
     });
 });
+
+describe('officialUsdcad', () => {
+    const { officialUsdcad } = require('../marks');
+    const series = { from: '2026-12-01', days: 5, v: { usdcad: [1.43, 1.42, 1.43, 1.43, 1.42], cl: [1, 2, 3, 4, 5] } };
+    test("FRED's days replace the sheet's up to FRED's newest; later days stay the sheet's", () => {
+        const out = officialUsdcad(series, [{ date: '2026-11-30', value: 1.4 }, { date: '2026-12-01', value: 1.4281 }, { date: '2026-12-02', value: NaN }, { date: '2026-12-03', value: 1.4232 }]);
+        expect(out.v.usdcad).toEqual([1.4281, null, 1.4232, 1.43, 1.42]); // 2 Dec: FRED has no day, so no rounded snapshot either
+        expect(out.v.cl).toBe(series.v.cl);
+    });
+    test('no FRED days = the series as it was', () => {
+        expect(officialUsdcad(series, [])).toBe(series);
+        expect(officialUsdcad(null, [{ date: '2026-12-01', value: 1.4 }])).toBe(null);
+    });
+});

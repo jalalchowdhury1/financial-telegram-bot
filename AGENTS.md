@@ -421,6 +421,10 @@ behave differently, it gets a v2-only prop (`race` on FactorRow, `asCards` on `p
   - VIX: not last visit's saved copy (`saved('sheets')`) and not a field the server marked stale. A refresh
     that fails after the feed landed flips `saved` too, and the items drop on that re-render.
   - Lead combos "Track record" (card foot, `components/ComboRecord.js`, 4 Dec 2026): every fire of every pair with SPY 6 months after, newest first; fires after `COMBOS_PICKED` (lib/signalStudy.js, the day the search kept the pairs) sit on top as the out-of-sample record, older ones dimmed. Computed from the same series as the card, nothing stored. A pair added later needs its own pick date.
+  - Lead combos, USD/CAD (5 Dec 2026, his "official number decides"): `/api/history` swaps the sheet's USD/CAD days for FRED's
+    official DEXCAUS (`officialUsdcad`, lib/marks.js) up to FRED's newest day (about a week behind); only the days after it are the
+    sheet's, stored at 4 decimals from 5 Dec (was 2: 1.42 v 1.43 fired Jobs fine + CAD slump at 08:30 on 4 Dec and un-fired it by night).
+    A fire on those last days can still be taken back when FRED's number lands. No FRED key or a failed read = the sheet's values.
   - Lead combos: a pair whose newest reading is more than 5 days old says N/A (`…` while `/api/history` is on
     its way). A fire stays true: it speaks for 6 months. A `young` pair joins the line only while it fires.
   - A card that crashes or unmounts sends `onState(null)`, never leaves its last state behind.

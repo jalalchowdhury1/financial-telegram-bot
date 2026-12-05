@@ -383,6 +383,20 @@ export function buildChartSeries(rows, now = new Date()) {
     return { from, days, v };
 }
 
+/**
+ * The sheet series with USD/CAD on FRED's official daily rate (DEXCAUS, 4 decimals) for every day up to FRED's newest;
+ * the sheet's own snapshots stay only for the days FRED has not published yet. The sheet kept 2 decimals until 5 Dec 2026,
+ * and 1.42 v 1.43 is 0.7%: the Jobs fine + CAD slump pair fired in the morning and un-fired by night on rounding alone
+ * (4 Dec 2026). The pair's record was counted on DEXCAUS, so DEXCAUS decides. `obs` = [{date, value}]; none = unchanged.
+ */
+export function officialUsdcad(series, obs) {
+    const v = series?.v?.usdcad;
+    const by = new Map((obs || []).filter((o) => Number.isFinite(o?.value) && o.date >= series?.from).map((o) => [daysBetween(series.from, o.date), o.value]));
+    if (!Array.isArray(v) || !by.size) return series;
+    const last = Math.max(...by.keys());
+    return { ...series, v: { ...series.v, usdcad: v.map((x, i) => (i <= last ? by.get(i) ?? null : x)) } };
+}
+
 /** One metric's dated readings from the sheet series (`{from, v: {key: [...]}}`), blanks skipped; [] when there are none. */
 export function seriesPoints(series, key) {
     const vals = key ? series?.v?.[key] : null;
