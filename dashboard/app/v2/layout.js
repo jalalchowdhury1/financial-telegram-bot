@@ -7,7 +7,7 @@ const sans = Geist({ subsets: ['latin'], variable: '--v2-sans', display: 'swap' 
 
 export const metadata = {
     title: 'Markets · v2',
-    icons: { apple: '/v2-apple-touch-icon.png' },
+    icons: { icon: '/v2-apple-touch-icon.png', apple: '/v2-apple-touch-icon.png' },
     description: "Jalal's market dashboard, second edition: same live feeds, calmer layout.",
 };
 
