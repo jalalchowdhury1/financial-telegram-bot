@@ -1,12 +1,12 @@
 {
   "data": {
-    "bull": 42.7,
+    "bull": 41.5,
     "neutral": 22.6,
-    "bear": 34.7,
-    "diff": "-8.00%",
-    "as_of": "2026-12-02",
+    "bear": 35.8,
+    "diff": "-5.70%",
+    "as_of": "2026-12-09",
     "source": "aaii.com",
     "stale": false
   },
-  "savedAt": "2026-12-03T18:30:03.319Z"
+  "savedAt": "2026-12-10T18:30:01.286Z"
 }
