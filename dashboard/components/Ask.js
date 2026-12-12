@@ -9,7 +9,7 @@ import { createPortal } from 'react-dom';
 import { savedPass, savePass, seal, unwrap } from '../lib/askSeal';
 import { MAX_Q, blocks, pollDelay } from '../lib/ask';
 
-const CHIPS = ['What changed today?', 'How scared is the market right now?', 'Is SPY above its 200-day average?', 'Which signals are close to firing?', 'How expensive are stocks right now?'];
+const CHIPS = ['How is the economy?', 'Outlook for the next 6 months?', 'Is a recession coming?', 'Which signals are live now?', 'What changed today?', 'How scared is the market right now?', 'Is SPY above its 200-day average?', 'Which signals are close to firing?', 'How expensive are stocks right now?'];
 // each a line or two, every line short enough to stay one line on a 350 px phone
 const SAY = { sending: 'Sending…', queued: 'Sent · waiting for your Mac', working: 'Working on it…' };
 const NOTE = {
