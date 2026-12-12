@@ -4,7 +4,7 @@
  * Claude Code session on his Mac. Each question is sealed here with the passphrase (lib/askSeal.js seal); the server
  * and this tab's storage only ever hold envelopes (lib/ask.js). The words live in this tab's memory only. The open panel is #ask.
  */
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { savedPass, savePass, seal, unwrap } from '../lib/askSeal';
 import { MAX_Q, blocks, pollDelay } from '../lib/ask';
@@ -18,6 +18,8 @@ const NOTE = {
 };
 const LOG = 'algos:ask:log', THREAD = 'algos:ask:thread', PEND = 'algos:ask:pending';   // sessionStorage: envelopes and random ids, never words
 const WOKE = 'algos:ask:woke', WAKE_MS = 20 * 60e3;   // localStorage: when this device last woke the Mac's session
+const WKEY = 'algos:ask:w', W0 = 400;   // localStorage: the width he dragged the panel to
+const clampW = (w) => Math.max(340, Math.min(w, 900, window.innerWidth - 80));
 const plain = new Map();   // an envelope's ct → its words, this tab's memory only
 const hex = () => Array.from(globalThis.crypto.getRandomValues(new Uint8Array(8)), (b) => b.toString(16).padStart(2, '0')).join('');
 const keep = (k, v) => { try { sessionStorage.setItem(k, v); } catch { /* private mode: memory only */ } };
@@ -31,7 +33,8 @@ function closeAsk() {
 }
 
 const Inline = ({ s }) => s.split(/\*\*(.+?)\*\*/g).map((x, i) => (i % 2 ? <b key={i}>{x}</b> : x));
-function Answer({ text }) {
+function Answer({ text, fit }) {
+    useEffect(() => { fit?.(); }, [text, fit]);   // a table wider than the panel: the panel grows to show it whole
     return blocks(text).map((b, i) => (b.t === 'p' ? <p key={i}><Inline s={b.text} /></p>
         : b.t === 'ul' ? <ul key={i}>{b.items.map((x, j) => <li key={j}><Inline s={x} /></li>)}</ul>
             : (
@@ -45,7 +48,7 @@ function Answer({ text }) {
 }
 
 /** One message, opened from its envelope on render. */
-function Msg({ m }) {
+function Msg({ m, fit }) {
     const [text, setText] = useState(() => plain.get(m.env.ct));
     useEffect(() => {
         if (text !== undefined) return undefined;
@@ -55,7 +58,7 @@ function Msg({ m }) {
     }, [m, text]);
     return (
         <div className={`ak-msg ak-${m.who}`}>
-            {text === undefined ? <p className="ak-dim">…</p> : text === null ? <p className="ak-dim">Not readable on this device</p> : m.who === 'me' ? <p>{text}</p> : <Answer text={text} />}
+            {text === undefined ? <p className="ak-dim">…</p> : text === null ? <p className="ak-dim">Not readable on this device</p> : m.who === 'me' ? <p>{text}</p> : <Answer text={text} fit={fit} />}
         </div>
     );
 }
@@ -65,13 +68,16 @@ export default function AskPanel() {
     const [log, setLog] = useState([]), [thread, setThread] = useState(null);
     const [pending, setPending] = useState(null), [note, setNote] = useState(null), [q, setQ] = useState('');
     const [unread, setUnread] = useState(false), [slot, setSlot] = useState();   // slot: the full stop after "Markets" in the top bar (app/v2/page.js)
+    const [w, setW] = useState(W0);
     const cur = useRef(null), boxRef = useRef(null), endRef = useRef(null), isOpen = useRef(false), pop = useRef(false);
     cur.current = pending?.id; isOpen.current = open;
 
     useEffect(() => {
         const read = () => setOpen(window.location.hash === '#ask');
         const hasPass = () => setPass(!!savedPass());
-        read(); hasPass(); setSlot(document.getElementById('ak-slot'));
+        read(); hasPass();
+        try { const saved = +localStorage.getItem(WKEY); if (saved) setW(clampW(saved)); } catch { /* private mode */ }
+        setSlot(document.getElementById('ak-slot'));
         try { setLog(JSON.parse(sessionStorage.getItem(LOG)) || []); } catch { /* none yet */ }
         let t = null;
         try { t = sessionStorage.getItem(THREAD); } catch { /* private mode */ }
@@ -100,6 +106,29 @@ export default function AskPanel() {
         return () => document.removeEventListener('keydown', k);
     }, [open, pass]);
     useEffect(() => { endRef.current?.scrollIntoView?.({ block: 'end' }); }, [log, pending, note, open]);
+
+    // on a wide screen the page moves over to make room (it always keeps 1100 px); on a narrower one the panel lies over it
+    useEffect(() => {
+        const el = document.documentElement;
+        const set = () => el.style.setProperty('--ak-push', `${open && window.innerWidth > 640 ? Math.min(w, Math.max(0, window.innerWidth - 1100)) : 0}px`);
+        set(); window.addEventListener('resize', set);
+        return () => { window.removeEventListener('resize', set); el.style.setProperty('--ak-push', '0px'); };
+    }, [open, w]);
+    const fit = useCallback(() => {
+        const p = boxRef.current; let over = 0;
+        if (!p || window.innerWidth <= 640) return;
+        p.querySelectorAll('.ak-tw').forEach((t) => { over = Math.max(over, t.scrollWidth - t.clientWidth); });
+        if (over > 0) setW((x) => clampW(x + over + 2));
+    }, []);
+    const drag = (e) => {
+        e.preventDefault();
+        const el = document.documentElement; let last = w;
+        el.classList.add('ak-drag');
+        const mv = (ev) => { last = clampW(window.innerWidth - ev.clientX); setW(last); };
+        const up = () => { window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up); el.classList.remove('ak-drag'); try { localStorage.setItem(WKEY, String(last)); } catch { /* private mode */ } };
+        window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up);
+    };
+    const resetW = () => { setW(W0); try { localStorage.removeItem(WKEY); } catch { /* private mode */ } };
 
     const add = (m) => setLog((l) => { const n = [...l, m]; keep(LOG, JSON.stringify(n)); return n; });
     // the answer (or a failure) is in: minimised → the panel pops back; closed with × → the button lights; another tab → a dot in its title
@@ -151,7 +180,8 @@ export default function AskPanel() {
     }
     const secs = pending?.at ? Math.round((Date.now() - pending.at) / 1000) : 0;
     return (
-        <aside className="ak-panel" role="dialog" aria-label="Ask" ref={boxRef} tabIndex={-1}>
+        <aside className="ak-panel" role="dialog" aria-label="Ask" ref={boxRef} tabIndex={-1} style={{ '--ak-w': `${w}px` }}>
+            <div className="ak-grip" role="separator" aria-orientation="vertical" aria-label="Drag to resize" title="Drag to resize · double-click to reset" onPointerDown={drag} onDoubleClick={resetW} />
             <div className="ak-head">
                 <b>Ask</b>
                 <span className="ak-sub">Claude on your Mac</span>
@@ -172,7 +202,7 @@ export default function AskPanel() {
                 <>
                     <div className="ak-log">
                         {!log.length && <p className="ak-dim ak-one">Ask anything about the algos</p>}
-                        {log.map((m) => <Msg key={m.env.ct} m={m} />)}
+                        {log.map((m) => <Msg key={m.env.ct} m={m} fit={fit} />)}
                         {(pending || note) && <div className={`ak-status${note ? ' is-note' : ''}`} role="status">{(note || [SAY[pending.state] + (secs ? ` ${secs}s` : ''), 'Minimise (–) · it pops back with the answer']).map((x) => <p key={x}>{x}</p>)}</div>}
                         <i ref={endRef} />
                     </div>
