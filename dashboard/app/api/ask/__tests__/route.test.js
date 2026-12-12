@@ -21,10 +21,10 @@ test('a good envelope is queued as {id, at, env} with the agreed KV commands', a
     const { id } = await r.json();
     expect(id).toMatch(/^[0-9a-f]{16}$/);
     const paths = kvCall.mock.calls.map((c) => c[0]);
-    expect(paths[0]).toMatch(/^\/incr\/algos%3Aask%3An%3A\d{4}-\d{2}-\d{2}$/);
+    expect(paths[0]).toMatch(/^\/incr\/fin%3Aask%3An%3A\d{4}-\d{2}-\d{2}$/);
     expect(paths.slice(1)).toEqual([paths[0].replace('/incr/', '/expire/') + '/172800', '/rpush/algos%3Aask%3Aq', '/expire/algos%3Aask%3Aq/900']);
     const pushed = JSON.parse(kvCall.mock.calls[2][1].body);
-    expect(pushed).toEqual({ id, at: expect.any(Number), env: ENV });
+    expect(pushed).toEqual({ id, at: expect.any(Number), env: ENV, site: 'fin' });
 });
 
 test('bad shape, oversize or wrong iter is refused before KV', async () => {

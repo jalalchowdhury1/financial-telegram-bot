@@ -2392,8 +2392,9 @@ Algos site's Ask panel, ported: a Claude Code session on his Mac answers (the Ma
 (`lib/askSeal.js`: PBKDF2-SHA256 600,000 → AES-256-GCM; kept in this browser's localStorage `algos:cp`); the Mac opens it with
 its own copy and refuses anything that does not open. Nothing here can check a passphrase, so a refusal forgets it and shows the
 form again. Plaintext never reaches the server, a log, storage or a test (tests use FAKE words and a FAKE passphrase).
-`POST /api/ask {env}` (`lib/ask.js cleanEnv` checks the shape) → `INCR algos:ask:n:<UTC day>` (over 80 → 429: this cap is what
-stops passphrase guessing; do not raise it) → `RPUSH algos:ask:q`; `GET /api/ask?id=` returns KV `algos:ask:a:<id>` or
+`POST /api/ask {env}` (`lib/ask.js cleanEnv` checks the shape) → `INCR fin:ask:n:<UTC day>` (over 80 → 429: this cap is what
+stops passphrase guessing; do not raise it) → `RPUSH algos:ask:q {id, at, env, site:"fin"}` (this KV is the same Upstash the Algos
+site uses: one queue, one relay on the Mac; the day counter is this site's own); `GET /api/ask?id=` returns KV `algos:ask:a:<id>` or
 `{state:"queued"}`. The GET has no edge policy on purpose (`NO_EDGE` in `__tests__/cpuBudget.test.js`): only the panel polls it,
 and only while one of his questions is out (2 s for a minute, then 5 s, gives up at 6 min). Opening the panel sends one sealed
 `{wake: true}` (once per 20 min) so the Mac's session is ready; "–" minimises and the panel pops back with the answer; × stays
