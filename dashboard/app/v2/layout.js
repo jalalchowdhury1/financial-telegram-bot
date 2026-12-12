@@ -1,5 +1,6 @@
 import { Geist } from 'next/font/google';
 import './v2.css';
+import './ask.css';
 
 // Geist for words and hero numbers; tables keep JetBrains Mono (already loaded by the
 // root layout, and every reused v1 card is set in it), so v2 adds one font, not two.

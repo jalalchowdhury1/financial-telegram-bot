@@ -35,6 +35,7 @@ import { jumpToCard } from '../../components/WhatMoved';
 import StatusLine from '../../components/StatusLine';
 import SinceLastVisit from '../../components/SinceLastVisit';
 import MarketClock from '../../components/MarketClock';
+import AskPanel from '../../components/Ask';
 import { UpdatedAgo, OfflineBanner, PullToRefresh } from '../../components/PhonePolish';
 import { staleNote } from '../../components/CustomIndicatorBar';
 import { isLiveAnswer } from '../../lib/snapshot';
@@ -1318,7 +1319,7 @@ export default function DashboardV2() {
             <div className="v2" data-mood={fgOk && fg.score < 45 ? 'fear' : undefined}>
                 <header className="v2-top">
                     <div className="v2-top-row">
-                        <a className="v2-brand" href="/v2">Markets</a>
+                        <a className="v2-brand" href="/v2">Markets</a><span id="ak-slot" />
                         <div className="v2-top-clock"><ErrorBoundary><MarketClock /></ErrorBoundary></div>
                         <div className="v2-top-right">
                             <span className={`v2-updated${f.anySaved && (f.loading || !f.updatedAt) ? ' is-saved' : ''}`}>
@@ -1544,6 +1545,7 @@ export default function DashboardV2() {
 
                 <ErrorBoundary resetKey={refreshTick}><MarksSheet values={marks} /></ErrorBoundary>
                 <ErrorBoundary resetKey={refreshTick}><BackPill /></ErrorBoundary>
+                <ErrorBoundary><AskPanel /></ErrorBoundary>
             </div>
         </MarkProvider>
     );

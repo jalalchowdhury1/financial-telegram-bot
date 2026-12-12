@@ -1,0 +1,59 @@
+/* ---------- Ask (components/Ask.js): a 3 px dot after the brand word, a column on the right, a full sheet on phones ---------- */
+.v2 #ak-slot { display: flex; align-self: stretch; align-items: center; margin: 0 -5px 0 -18px; }
+@media (max-width: 640px) { .v2 #ak-slot { margin-left: -10px; } }   /* hugs the brand word: it reads as its full stop */
+.v2 .ak-fab { position: relative; width: 3px; height: 3px; margin-top: 9px; padding: 0; border: 0; border-radius: 50%; background: var(--ink-3); opacity: .55; cursor: default; }
+.v2 .ak-fab::before { content: ""; position: absolute; inset: -14px -16px -14px -3px; }   /* the touch target; the dot itself is 3 px */
+.v2 .ak-fab.is-busy, .v2 .ak-fab.is-new { width: 5px; height: 5px; background: var(--accent); opacity: 1; }
+.v2 .ak-fab.is-busy { animation: ak-pulse 1.2s ease-in-out infinite; }
+@keyframes ak-pulse { 50% { opacity: .25; } }
+@media (prefers-reduced-motion: reduce) { .v2 .ak-fab.is-busy { animation: none; } }
+.v2 .ak-fab:focus-visible, .v2 .ak-panel button:focus-visible { outline: 1px solid var(--accent); outline-offset: 2px; }
+
+.v2 .ak-panel { position: fixed; top: 0; right: 0; bottom: 0; z-index: 9996; width: 400px; display: flex; flex-direction: column; outline: none;
+  background: var(--bg); border-left: 1px solid var(--line-2); box-shadow: -24px 0 60px rgb(0 0 0 / .45); animation: ak-in .24s cubic-bezier(.16, 1, .3, 1); }
+@keyframes ak-in { from { opacity: 0; transform: translateX(16px); } }
+@media (max-width: 640px) { .v2 .ak-panel { left: 0; width: auto; height: 100dvh; border-left: 0; padding-bottom: env(safe-area-inset-bottom, 0px); } }
+@media (prefers-reduced-motion: reduce) { .v2 .ak-panel { animation: none; } }
+
+.v2 .ak-head { flex: none; display: flex; align-items: center; gap: 10px; height: 54px; padding: 0 12px 0 16px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.v2 .ak-head b { font: 600 15px var(--sans); color: var(--ink); }
+.v2 .ak-sub { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 12.5px; color: var(--ink-3); }
+.v2 .ak-new { flex: none; padding: 5px 11px; border: 1px solid var(--line-2); border-radius: 999px; background: none; font: 500 12.5px var(--sans); color: var(--ink-2); white-space: nowrap; cursor: pointer; }
+.v2 .ak-new:hover { color: var(--ink); background: var(--surface-2); }
+
+.v2 .ak-locked { padding: 18px 16px; }
+.v2 .ak-locked .ak-status { margin-top: 10px; }
+.v2 .ak-unlock { display: flex; gap: 8px; margin-top: 16px; }
+.v2 .ak-unlock input { flex: 1; min-width: 0; padding: 8px 10px; border: 1px solid var(--line-2); border-radius: 8px; background: var(--surface-2); font: inherit; font-size: 16px; color: var(--ink); }
+.v2 .ak-unlock button { flex: none; padding: 8px 14px; border: 1px solid var(--line-2); border-radius: 8px; background: none; font: inherit; font-size: 12.5px; color: var(--ink); white-space: nowrap; cursor: pointer; }
+.v2 .ak-unlock button:hover { background: var(--surface-2); }
+.v2 .ak-one { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 14px; color: var(--ink); }
+.v2 .ak-dim { color: var(--ink-3); }
+
+.v2 .ak-log { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 14px; padding: 16px; }
+.v2 .ak-msg { font-size: 14px; line-height: 1.5; color: var(--ink); overflow-wrap: anywhere; }
+.v2 .ak-msg p + p, .v2 .ak-msg p + ul, .v2 .ak-msg ul + p, .v2 .ak-msg .ak-tw + p, .v2 .ak-msg p + .ak-tw, .v2 .ak-msg ul + .ak-tw, .v2 .ak-msg .ak-tw + ul { margin-top: 8px; }
+.v2 .ak-me { align-self: flex-end; max-width: 85%; padding: 8px 12px; border-radius: 12px 12px 4px 12px; background: var(--surface-2); border: 1px solid var(--line); white-space: pre-wrap; }
+.v2 .ak-mac { align-self: stretch; }
+.v2 .ak-mac ul { padding-left: 18px; list-style: disc; }
+.v2 .ak-mac li + li { margin-top: 3px; }
+.v2 .ak-mac b { font-weight: 600; }
+.v2 .ak-tw { overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; }
+.v2 .ak-tw table { border-collapse: collapse; font: 12.5px var(--mono); font-variant-numeric: tabular-nums; }
+.v2 .ak-tw th, .v2 .ak-tw td { padding: 6px 10px; white-space: nowrap; text-align: left; border-bottom: 1px solid var(--line); }
+.v2 .ak-tw th { color: var(--ink-3); font-weight: 500; }
+.v2 .ak-tw tr:last-child td { border-bottom: 0; }
+.v2 .ak-status p { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12.5px; color: var(--ink-3); }
+.v2 .ak-status.is-note p { color: var(--warn); }
+
+.v2 .ak-chips { flex: none; display: flex; flex-wrap: nowrap; gap: 6px; overflow-x: auto; padding: 10px 16px 0; scrollbar-width: none; }
+.v2 .ak-chips::-webkit-scrollbar { display: none; }
+.v2 .ak-chips button { flex: none; padding: 6px 11px; border: 1px solid var(--line-2); border-radius: 999px; background: none; font: 12.5px var(--sans); color: var(--ink-2); white-space: nowrap; cursor: pointer; }
+.v2 .ak-chips button:hover { color: var(--ink); background: var(--surface-2); }
+
+.v2 .ak-form { flex: none; display: flex; align-items: flex-end; gap: 8px; padding: 10px 16px 16px; }
+.v2 .ak-form textarea { flex: 1; min-width: 0; resize: none; padding: 9px 11px; border: 1px solid var(--line-2); border-radius: 10px; background: var(--surface-2);
+  font: 16px/1.4 var(--sans); color: var(--ink); }
+.v2 .ak-form textarea:focus { outline: none; border-color: var(--accent); }
+.v2 .ak-form button { flex: none; padding: 9px 16px; border: 0; border-radius: 10px; background: var(--accent); font: 600 13.5px var(--sans); color: #0b0c0e; white-space: nowrap; cursor: pointer; }
+.v2 .ak-form button:disabled { opacity: .4; cursor: default; }

@@ -2382,3 +2382,19 @@ A quiet run is not proof of calm markets (31 Oct 2026 robustness pass):
   file that came back empty (`asOf: null`). The run still rings the fresh ones, then ends on `stale: <id> …`.
 - Tests: `~/.local/bin/tests/test_signal_ping.py` (offline, stubs) and `dashboard/scripts/__tests__/signal-states.test.js`
   (the real script against a FAKE site on 127.0.0.1).
+
+## Ask on /v2 (12 Dec 2026, his "the exact same thing done for the financial dashboard ... same level of discretion")
+
+The 3 px grey dot right after "Markets" in the /v2 top bar (it reads as a full stop; `#ak-slot` in `app/v2/page.js`; `/` opens it
+too) opens `components/Ask.js` (`#ask`; a 400 px column on desktop, a full sheet on phones; styles `app/v2/ask.css`). It is the
+Algos site's Ask panel, ported: a Claude Code session on his Mac answers (the Mac side lives outside this repo).
+**This site is public, so the passphrase is the only door.** The browser seals each question with his passphrase
+(`lib/askSeal.js`: PBKDF2-SHA256 600,000 → AES-256-GCM; kept in this browser's localStorage `algos:cp`); the Mac opens it with
+its own copy and refuses anything that does not open. Nothing here can check a passphrase, so a refusal forgets it and shows the
+form again. Plaintext never reaches the server, a log, storage or a test (tests use FAKE words and a FAKE passphrase).
+`POST /api/ask {env}` (`lib/ask.js cleanEnv` checks the shape) → `INCR algos:ask:n:<UTC day>` (over 80 → 429: this cap is what
+stops passphrase guessing; do not raise it) → `RPUSH algos:ask:q`; `GET /api/ask?id=` returns KV `algos:ask:a:<id>` or
+`{state:"queued"}`. The GET has no edge policy on purpose (`NO_EDGE` in `__tests__/cpuBudget.test.js`): only the panel polls it,
+and only while one of his questions is out (2 s for a minute, then 5 s, gives up at 6 min). Opening the panel sends one sealed
+`{wake: true}` (once per 20 min) so the Mac's session is ready; "–" minimises and the panel pops back with the answer; × stays
+closed and the dot goes solid; the status line counts seconds; a reload keeps waiting. v1 (`/`) has no Ask.
