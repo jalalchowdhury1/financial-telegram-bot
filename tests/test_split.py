@@ -41,9 +41,30 @@ def test_history_rewritten_by_a_new_tree_only_needs_the_ratio(curves):
     assert split.snapshot(cfg())["main"] == round(100 * 770 / 1070, 2)
 
 
-def test_curves_ending_on_different_days_publish_nothing(curves):
-    curves("M", {DAY: 10.0, DAY + 3: 12.0}); curves("S", {DAY: 4.0})
+def test_curves_ending_on_different_days_publish_the_latest_shared_close(curves):
+    """16 Dec 2026 known-bad replay: Main's night-shift curve ended 14 Dec, Opposite 3's replay 15 Dec -> the job
+    exited 1 and the tile sat on an old day for 42 h. Now it publishes 14 Dec (dated, so the freshness row grades it)."""
+    d14 = 20801                                    # 2026-12-14, a Monday
+    curves("M", {DAY: 10.0, d14: 12.0}); curves("S", {DAY: 4.0, d14: 4.2, d14 + 1: 9.9})
+    s = split.snapshot(cfg())
+    assert s["asOf"] == "2026-12-14" and s["main"] == round(100 * 840 / (840 + 315), 2)
+
+
+def test_a_gap_on_the_shared_close_still_publishes_nothing(curves):
+    curves("M", {DAY: 10.0, DAY + 3: 12.0}); curves("S", {DAY: 4.0, DAY + 1: 4.0, DAY + 4: 4.0})   # S has no DAY+3
     with pytest.raises(SystemExit): split.snapshot(cfg())
+
+
+def test_refresh_replays_main_and_ballast_and_reports_a_failed_seat(monkeypatch, tmp_path):
+    calls = []
+    def fake(args, **kw):
+        calls.append(args[3])
+        return type("R", (), {"returncode": 1 if args[3] == "M" else 0, "stderr": "ReadTimeout api.composer.trade\n"})()
+    monkeypatch.setattr(split.subprocess, "run", fake)
+    c = {**cfg(), "main": {"sid": "M", "usd": 1.0, "curve": str(tmp_path / "m"), "start": "2013-10-01"},
+         "shartino": {"sid": "S", "usd": 1.0, "curve": str(tmp_path / "s"), "start": "2019-11-26"}}
+    assert split.refresh(c) == ["main replay failed: ReadTimeout api.composer.trade"] and calls == ["M", "S"]
+    assert split.refresh(cfg()) == [] and calls == ["M", "S"]                   # no own files = the night shift's, nothing replayed
 
 
 def test_anchor_before_the_curve_starts_fails_loudly(curves):

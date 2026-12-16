@@ -3,7 +3,7 @@
 
 No broker or Composer call. It starts from the two totals Jalal last read off Composer
 (the anchor, kept only on this Mac in ~/.config/split-anchor.json) and rolls each one
-forward with the night shift's own replay curve of that algo. Only percentages leave the
+forward with a replay curve of that algo on the night shift's engine (refresh()). Only percentages leave the
 Mac: {asOf, main, target, band, anchored, history of main %} goes to a secret gist that /api/split relays.
 
   split.py run                       publish today's split
@@ -22,29 +22,35 @@ GH = "/opt/homebrew/bin/gh"
 DAY0 = datetime.date(1970, 1, 1)
 
 
-def rolled(usd, sid, anchor, path=None):
-    """usd on the anchor day -> (usd at the curve's last close, that close's date)."""
+def rolled(usd, sid, anchor, path=None, upto=None):
+    """usd on the anchor day -> (usd at the curve's last close up to day `upto`, that close's date)."""
     curve = {int(k): v for k, v in json.load(open(path or CURVES.format(sid))).items()}
     a = max(d for d in curve if d <= (datetime.date.fromisoformat(anchor) - DAY0).days)
-    last = max(curve)
+    last = max(d for d in curve if upto is None or d <= upto)
     return usd * curve[last] / curve[a], str(DAY0 + datetime.timedelta(last))
 
 
-def own_curve(cfg):
-    """The ballast seat's own curve file, when the night shift does not replay that algo (22 Nov 2026: he swaps
-    Shartino for Opposite 3; the night shift measures Main and Shartino only). None = the night shift's file."""
-    b = cfg["shartino"]
+def own_curve(cfg, seat="shartino"):
+    """A seat's own curve file, replayed here (22 Nov 2026: he swaps Shartino for Opposite 3; the night shift
+    measures Main and Shartino only; 16 Dec: Main too, see refresh()). None = the night shift's file."""
+    b = cfg[seat]
     return os.path.expanduser(b["curve"]) if b.get("curve") else None
 
 
 def refresh(cfg):
-    """Replays the ballast algo on the night shift's own engine and prices (read-only: one GET of the tree, no
-    backtest call), so its curve ends on the same close as Main's. Writes only the file own_curve() names."""
-    if not own_curve(cfg): return
+    """Replays every seat that names its own curve file on the night shift's own engine and prices (read-only: one
+    GET of each tree, no backtest call), back to back on one price pack, so both curves end on the same close. 16 Dec
+    2026: the 01:30 night shift met Yahoo's empty 15 Dec bar, the pack was refilled at 07:09, and Main's night-shift
+    curve stayed a day behind Opposite 3's. A failed replay keeps that seat's last file; its error is returned."""
     code = ("import json,os,sys; from nightshift import run as R; t=R.composer_tree(sys.argv[1]); "
             "c=R.run_bt(t,sys.argv[2])['curve']; json.dump(c,open(sys.argv[3]+'.tmp','w')); os.replace(sys.argv[3]+'.tmp',sys.argv[3])")
-    subprocess.run(["/usr/bin/python3", "-c", code, cfg["shartino"]["sid"], cfg["shartino"]["start"], own_curve(cfg)],
-                   cwd=os.path.dirname(os.path.dirname(os.path.dirname(CURVES))), check=True, timeout=300)
+    failed = []
+    for seat in ("main", "shartino"):
+        if not own_curve(cfg, seat): continue
+        r = subprocess.run(["/usr/bin/python3", "-c", code, cfg[seat]["sid"], cfg[seat]["start"], own_curve(cfg, seat)],
+                           cwd=os.path.dirname(os.path.dirname(os.path.dirname(CURVES))), capture_output=True, text=True, timeout=300)
+        if r.returncode: failed.append(f"{seat} replay failed: {r.stderr.strip()[-200:]}")
+    return failed
 
 
 def topup_due(snap, cfg, today):
@@ -77,9 +83,11 @@ def remind(snap, cfg):
 
 
 def snapshot(cfg):
-    main, d1 = rolled(cfg["main"]["usd"], cfg["main"]["sid"], cfg["date"])
-    shar, d2 = rolled(cfg["shartino"]["usd"], cfg["shartino"]["sid"], cfg["date"], own_curve(cfg))
-    if d1 != d2: raise SystemExit(f"curves end on different days: {d1} / {d2}")
+    paths = {k: own_curve(cfg, k) or CURVES.format(cfg[k]["sid"]) for k in ("main", "shartino")}
+    end = min(max(map(int, json.load(open(p)))) for p in paths.values())   # the latest close both have: a curve a day behind = an older tile (dated, graded), not none
+    main, d1 = rolled(cfg["main"]["usd"], cfg["main"]["sid"], cfg["date"], paths["main"], end)
+    shar, d2 = rolled(cfg["shartino"]["usd"], cfg["shartino"]["sid"], cfg["date"], paths["shartino"], end)
+    if d1 != d2: raise SystemExit(f"curves have no shared last close: {d1} / {d2}")
     return {"asOf": d1, "main": round(100 * main / (main + shar), 2), "target": cfg["target"],
             "band": cfg["band"], "anchored": cfg["date"], "other": cfg["shartino"].get("name", "Opposite 3"),
             "generatedAt": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")}
@@ -140,7 +148,7 @@ def new_anchor(cfg, main, shartino, date=None):
 
 if __name__ == "__main__":
     cfg = json.load(open(CFG))
-    refresh(cfg)
+    failed = refresh(cfg)
     if sys.argv[1] == "set":
         cfg = new_anchor(cfg, float(sys.argv[2]), float(sys.argv[3]), sys.argv[4] if len(sys.argv) > 4 else None)
         write_cfg(cfg)
@@ -148,3 +156,4 @@ if __name__ == "__main__":
     publish(snap, cfg)
     if sys.argv[1] == "run": remind(snap, cfg)
     print(f"=== split {json.dumps({**snap, 'history': len(snap['history'])})} ===")
+    if failed: raise SystemExit("; ".join(failed))   # published the latest shared close; the job still shows red

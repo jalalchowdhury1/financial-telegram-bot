@@ -206,6 +206,10 @@ night shift's replay curve (`composer-auto-research/nightshift/state/curve-<sid>
 broker or Composer call) and publishes PERCENTAGES ONLY to a secret gist → `/api/split` →
 the tile. It is an estimate: after he moves money, `split.py set MAIN_USD SHARTINO_USD [DATE]`.
 Re-anchor after any edit of a live tree too.
+**Main replays here too (16 Dec 2026):** the anchor's `main` block carries `curve: ~/.config/split-curve-main.json` +
+`start: 2013-10-01`, so `refresh()` replays Main AND the ballast back to back on one price pack (the 01:30 night-shift
+curve missed a close the pack gained at 07:09 → "curves end on different days", tile 42 h old). Don't drop Main's `curve`.
+A seat a day behind publishes the latest SHARED close (dated, graded); a failed replay still exits 1 after publishing.
 **Another ballast algo (22 Nov 2026, his swap of Shartino for Opposite 3):** the anchor's `shartino` block may
 carry `name` (the tile's label, published as `other`), `curve` (a Mac-only file) and `start`; then every run first
 replays that algo on the night shift's own engine and prices (`refresh`: one read-only GET of its tree) into that
