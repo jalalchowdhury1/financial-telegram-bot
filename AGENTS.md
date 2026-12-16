@@ -168,7 +168,9 @@ own bar tiers go first; the sheet answer is served only if they fail or are stal
 **3Y rule everywhere (bot + `lib/spyTiers.js return3yFrom`), owner pick 2026-10-09: base = last
 close on/before the SAME DATE 3 years earlier (Feb 29→28)**, as-of = the live spot's session date
 (2026-10-09: 80.10%). **Sheets (last-resort 3Y layers, read-only for us — only the owner can edit):**
-- `SPY_DAILY_MOVE` B11: S&P 500 **index** 3Y (≈0.07 pt above SPY's, the fund's fee). Until 2026-10-10
+- `SPY_DAILY_MOVE` B11: S&P 500 **index** 3Y — NOT SPY's: SPY drops its dividend on one day a quarter, the index
+  doesn't, so the two differ by up to ~0.65 pt for a few days each quarter (15 Dec 2026: 46.07% vs 46.71%, both right).
+  The drill checks it against `^GSPC`'s own 3Y (`index_3y`, 5th field of its `SHEET_3Y` row) — never against SPY's. Until 2026-10-10
   an IMPORTRANGE of "AAII - FInance" (`1zQQ2am1…`, owned by financemeisterus@, view-only for us)
   pinned to TODAY() — drifted on weekends. Now computed in-sheet (owner pasted 2026-10-10):
   `=TEXT(GOOGLEFINANCE("INDEXSP:.INX","price")/LET(t, EDATE(INT(GOOGLEFINANCE("SPY","tradetime")), -36), raw, GOOGLEFINANCE("INDEXSP:.INX","close", t-10, t+1), d, INDEX(raw,0,1), c, INDEX(raw,0,2), ok, FILTER(c, IFERROR(INT(d)<=t, FALSE)), INDEX(ok, ROWS(ok)))-1, "0.00%")`

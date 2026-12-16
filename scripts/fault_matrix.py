@@ -184,13 +184,33 @@ def spy_3y_agrees():
 
 
 SHEET_3Y = [
-    # (name, csv url, row label, pinned to TODAY()?) — the bot's last-resort 3Y layers (bot/fetchers.py
-    # _sheet_return_3y). A TODAY()-pinned sheet only lines up on a trading day's evening.
+    # (name, csv url, row label, pinned to TODAY()?[, index it tracks]) — the bot's last-resort 3Y layers
+    # (bot/fetchers.py _sheet_return_3y). A TODAY()-pinned sheet only lines up on a trading day's evening.
+    # An index sheet is checked against that index's own 3Y: SPY drops its dividend on one day a quarter and
+    # the index does not, so index vs SPY 3Y differ up to ~0.65 pt for a few days each quarter (15 Dec 2026:
+    # anchor 15 Dec 2023 = SPY ex-div $1.906 -> index 46.07% vs SPY 46.71%, both right).
     ('SPY_INDICATORS', 'https://docs.google.com/spreadsheets/d/1FPxydetBtxFIm-qxrF5BR-sMZAUnbdA09LPbSu5lUCs/export?format=csv&gid=941079229',
      'Three-Year Return', False),
     ('SPY_DAILY_MOVE', 'https://docs.google.com/spreadsheets/d/1T99550TEo19JB6I3aKnRRGXAblB8mWNBsM-48jrDGe4/export?format=csv&gid=0',
-     '3 YR Return', False),  # B11 computed in-sheet, anchored on SPY's last trade since 2026-10-10
+     '3 YR Return', False, '^GSPC'),  # B11 computed in-sheet, anchored on SPY's last trade since 2026-10-10
 ]
+
+
+def index_3y(ticker, asof):
+    """Index 3Y by the owner's rule: close on `asof` over the last close on/before the same date 3y back."""
+    import datetime as dt
+    import yfinance as yf
+    end = dt.date.fromisoformat(asof)
+    try:
+        base = end.replace(year=end.year - 3)
+    except ValueError:  # Feb 29 -> Feb 28
+        base = end.replace(year=end.year - 3, day=28)
+    c = yf.Ticker(ticker).history(start=base - dt.timedelta(days=10), end=end + dt.timedelta(days=1), auto_adjust=False)['Close']
+    days = [i.date() for i in c.index]
+    if days[-1] != end:
+        raise ValueError(f'{ticker} last bar {days[-1]} != {asof}')
+    b = [x for d, x in zip(days, c) if d <= base][-1]
+    return (float(c.iloc[-1]) / float(b) - 1) * 100
 
 
 def sheets_3y_agree():
@@ -201,7 +221,7 @@ def sheets_3y_agree():
     session = (((d or {}).get('chartHistory') or [{}])[-1]).get('date')
     ny_today = time.strftime('%Y-%m-%d', time.gmtime(time.time() - 4 * 3600))  # EDT; EST shifts it an hour, fine at 21:40
     out = []
-    for name, url, label, pinned in SHEET_3Y:
+    for name, url, label, pinned, *index in SHEET_3Y:
         if pinned and session != ny_today:
             out.append((True, f'{name} 3Y skipped (TODAY()-pinned, no session today)'))
             continue
@@ -215,6 +235,15 @@ def sheets_3y_agree():
             continue
         if not isinstance(main_3y, (int, float)):
             out.append((False, f'{name} {v:.2f}% but dashboard 3Y missing'))
+            continue
+        if index:
+            try:
+                ref = index_3y(index[0], session)
+            except Exception as e:  # labelled, and graded against SPY's number (may read red near an ex-div anniversary)
+                out.append((abs(v - main_3y) <= 0.6, f'{name} 3Y {v:.2f}% vs dashboard {main_3y:.2f}% '
+                                                     f'({index[0]} ref unreadable: {str(e)[:60]})'))
+                continue
+            out.append((abs(v - ref) <= 0.6, f'{name} 3Y {v:.2f}% vs {index[0]} {ref:.2f}% (SPY dashboard {main_3y:.2f}%)'))
             continue
         out.append((abs(v - main_3y) <= 0.6, f'{name} 3Y {v:.2f}% vs dashboard {main_3y:.2f}%'))
     return out

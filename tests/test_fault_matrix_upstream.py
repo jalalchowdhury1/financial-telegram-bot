@@ -234,6 +234,42 @@ class SheetBlipGetsRetry(unittest.TestCase):
         self.assertEqual(direct, [], f"call {direct} through agree_checks_with_retry(), not directly in main()")
 
 
+class IndexSheetVsIndex(unittest.TestCase):
+    """15 Dec 2026 80/81 replay (real numbers): SPY_DAILY_MOVE B11 is the S&P 500 INDEX 3Y. Anchor 15 Dec 2023
+    was SPY's ex-dividend day ($1.906): index 46.07% vs SPY dashboard 46.71%, both right. Index sheets are
+    checked against the index's own 3Y, tolerance unchanged."""
+    SHEET = [("SPY_DAILY_MOVE", "https://example.invalid/x?a=1", "3 YR Return", False, "^GSPC")]
+    DASH = (200, {"return3y": 46.71, "chartHistory": [{"date": "2026-12-15"}]}, 1.0, None)
+
+    def run_check(self, sheet_pct, index_3y):
+        with mock.patch.object(fault_matrix, "SHEET_3Y", self.SHEET), \
+                mock.patch.object(fault_matrix, "fetch", return_value=self.DASH), \
+                mock.patch("urllib.request.urlopen", return_value=_body(f"3 YR Return,{sheet_pct}%\n".encode())), \
+                mock.patch.object(fault_matrix, "index_3y", **index_3y) as ix:
+            res = fault_matrix.sheets_3y_agree()
+        return res[0], ix
+
+    def test_ex_div_anniversary_passes_against_index(self):
+        (ok, msg), ix = self.run_check(46.07, {"return_value": 46.07})
+        ix.assert_called_once_with("^GSPC", "2026-12-15")
+        self.assertTrue(ok, msg)
+        self.assertIn("vs ^GSPC 46.07%", msg)
+
+    def test_sheet_really_off_still_fails(self):
+        (ok, msg), _ = self.run_check(46.07, {"return_value": 46.71})
+        self.assertFalse(ok, msg)
+
+    def test_index_ref_unreadable_is_labelled_and_graded_on_spy(self):
+        (ok, msg), _ = self.run_check(46.07, {"side_effect": ValueError("no bars")})
+        self.assertFalse(ok, msg)
+        self.assertIn("^GSPC ref unreadable: no bars", msg)
+
+    def test_tripwire_daily_move_row_keeps_its_index(self):
+        """Dropping the index field would compare index vs SPY again and go red every ex-div anniversary."""
+        row = next(r for r in fault_matrix.SHEET_3Y if r[0] == "SPY_DAILY_MOVE")
+        self.assertEqual(row[4:], ("^GSPC",), "SPY_DAILY_MOVE B11 is the S&P 500 index: keep '^GSPC' on its row")
+
+
 class LiveTierSwitches(unittest.TestCase):
     """29 Nov 79/81: /api/own got a pushed-copy tier ('push') and the drill's 'own' copy row still switched off only
     the gist, so the pushed copy answered as live. Every live-tier switch a route reads must be off in its copy row."""
