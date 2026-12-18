@@ -183,6 +183,18 @@ def spy_3y_agrees():
     return abs(ra - rb) <= 0.6, f'3Y main {ra:.2f}% vs backup {rb:.2f}%'
 
 
+def spy_3y_with_retry():
+    """spy_3y_agrees with the same ONE calm 30 s re-try as every case. 17 Dec 2026 21:44: the Lambda
+    and Nasdaq timed out together for a minute and this one check, never re-tried, turned the night red.
+    A check that fails twice still FAILs."""
+    ok, msg = spy_3y_agrees()
+    if ok:
+        return ok, msg
+    time.sleep(30)
+    ok2, msg2 = spy_3y_agrees()
+    return ok2, f'{msg2} (re-try; 1st try: {msg[:200]})' if ok2 else f'{msg2} (failed twice)'
+
+
 SHEET_3Y = [
     # (name, csv url, row label, pinned to TODAY()?[, index it tracks]) — the bot's last-resort 3Y layers
     # (bot/fetchers.py _sheet_return_3y). A TODAY()-pinned sheet only lines up on a trading day's evening.
@@ -384,7 +396,7 @@ def main():
             if not r[0]:
                 ok, msg, secs = check(*c)
                 results[i] = (c, (ok, f'{msg} (re-try; 1st try: {r[1][:200]})' if ok else f'{msg} (failed twice)', secs))
-    ok3, msg3 = spy_3y_agrees()
+    ok3, msg3 = spy_3y_with_retry()
     sheet_checks, signal_checks, extra_checks = agree_checks_with_retry()
 
     fails = [(c, r) for c, r in results if not r[0]]

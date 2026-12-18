@@ -8,6 +8,19 @@ import { DEFAULT_HEADERS, YAHOO_TICKERS, GOOGLE_SHEETS } from './constants';
 // Error messages end up in public `_meta.messages`, so never echo a key from the URL.
 export const maskUrl = (url) => String(url).replace(/([?&](?:api_key|apikey|token|key)=)[^&\s]+/gi, '$1***');
 
+// A hard deadline that does not rely on the abort signal: Next's cached fetch (revalidate > 0) reads
+// the whole body into its Data Cache before fetch() resolves and ignores our abort meanwhile, so a
+// Nasdaq body that stalled after its headers held /api/spy-daily-move ~2 min until the kernel's
+// ETIMEDOUT ("failed to pipe response", 17 Dec 2026, 70 s drill timeouts). The race always wins.
+function deadline(p, ms, url) {
+    let t;
+    const limit = new Promise((_, reject) => {
+        t = setTimeout(() => reject(new Error(`Fetch timed out for ${maskUrl(url)} after ${ms}ms`)), ms);
+        t.unref?.();
+    });
+    return Promise.race([p, limit]).finally(() => clearTimeout(t));
+}
+
 export async function proxyFetch(url, options = {}) {
     const { timeout = 8000, ...fetchOptions } = options;
     const controller = new AbortController();
@@ -27,7 +40,7 @@ export async function proxyFetch(url, options = {}) {
     };
 
     try {
-        const response = await fetch(url, finalOptions);
+        const response = await deadline(fetch(url, finalOptions), timeout, url);
 
         if (!response.ok) {
             throw new Error(`Fetch failed for ${maskUrl(url)}: ${response.status} ${response.statusText}`);
@@ -45,13 +58,11 @@ export async function proxyFetch(url, options = {}) {
 }
 
 export async function fetchJson(url, options = {}) {
-    const response = await proxyFetch(url, options);
-    return response.json();
+    return deadline(proxyFetch(url, options).then((r) => r.json()), options.timeout ?? 8000, url);
 }
 
 export async function fetchText(url, options = {}) {
-    const response = await proxyFetch(url, options);
-    return response.text();
+    return deadline(proxyFetch(url, options).then((r) => r.text()), options.timeout ?? 8000, url);
 }
 
 /**

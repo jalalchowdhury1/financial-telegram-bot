@@ -10,9 +10,11 @@ describe('the hand-copied calendar', () => {
             '2026-01-28', '2026-03-18', '2026-04-29', '2026-06-17', '2026-07-29', '2026-09-16', '2026-10-28', '2026-12-09',
             '2027-01-27', '2027-03-17', '2027-04-28', '2027-06-09', '2027-07-28', '2027-09-15', '2027-10-27', '2027-12-08',
         ]);
-        // bls.gov/schedule/news_release/cpi.htm + empsit.htm, read 2026-10-04
-        expect(SERIES.cpi.dates.slice(-3)).toEqual(['2026-10-14', '2026-11-10', '2026-12-10']);
-        expect(SERIES.jobs.dates.slice(-3)).toEqual(['2026-10-02', '2026-11-06', '2026-12-04']);
+        // bls.gov/schedule/news_release/cpi.htm + empsit.htm, read 2026-10-04 (2026) and 2026-12-17 (2027)
+        expect(SERIES.cpi.dates.slice(-3)).toEqual(['2027-10-14', '2027-11-10', '2027-12-10']);
+        expect(SERIES.jobs.dates.slice(-3)).toEqual(['2027-10-08', '2027-11-05', '2027-12-03']);
+        expect(SERIES.cpi.dates).toHaveLength(24);
+        expect(SERIES.jobs.dates).toHaveLength(24);
         expect(SERIES.fomc.min).toBe(14 * 60);
         expect(SERIES.cpi.min).toBe(8 * 60 + 30);
         expect(SERIES.jobs.min).toBe(8 * 60 + 30);
@@ -30,9 +32,9 @@ describe('the hand-copied calendar', () => {
         for (const d of SERIES.fomc.dates) expect([2, 3]).toContain(new Date(`${d}T12:00:00Z`).getUTCDay());
     });
 
-    test('BLS has not posted 2027 yet: no CPI or jobs date is guessed past BLS_THROUGH', () => {
-        // bls.gov's own release calendar (bls.ics) runs to 2026-12-30; its last CPI / jobs dates are Dec 10 / Dec 4
-        expect(BLS_THROUGH).toBe('2026-12-30');
+    test('no CPI or jobs date is guessed past BLS_THROUGH', () => {
+        // bls.gov's CPI + jobs pages list all of 2027 (last: CPI Dec 10, jobs Dec 3); 2028 is not out
+        expect(BLS_THROUGH).toBe('2027-12-31');
         expect(FED_THROUGH).toBe('2027-12-31');
         for (const d of [...SERIES.cpi.dates, ...SERIES.jobs.dates]) expect(d <= BLS_THROUGH).toBe(true);
         for (const d of SERIES.fomc.dates) expect(d <= FED_THROUGH).toBe(true);
@@ -43,8 +45,8 @@ describe('the hand-copied calendar', () => {
     });
 
     const dayPlus = (n) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
-    // BLS (exception): goes red on the first day the 14-day line reaches past BLS_THROUGH (from 2026-12-17).
-    // An earlier warning would already be red today with nothing to copy: BLS has not posted 2027 yet.
+    // BLS (exception): goes red on the first day the 14-day line reaches past BLS_THROUGH (from 2027-12-17).
+    // An earlier warning would already be red today with nothing to copy: BLS posts the next year late.
     test('REMINDER: the 14-day line has reached the end of the BLS dates — copy next year\'s CPI + jobs schedule from bls.gov', () => {
         expect(BLS_THROUGH >= dayPlus(WINDOW_DAYS)).toBe(true);
     });
@@ -132,19 +134,28 @@ describe('econLine — the one quiet line under the market clock', () => {
     });
 
     test('past the BLS dates: the known FOMC still shows, without "Next" (a jobs or CPI date it cannot see may come first)', () => {
-        // Wed 20 Jan 2027 10:00 EST
-        expect(econLine(at('2027-01-20T15:00:00Z'))).toEqual({
-            text: 'FOMC Jan 27 2:00 ET', alert: false, segments: [{ text: 'FOMC Jan 27 2:00 ET', hot: false }],
-        });
-        // ...and on the day, the amber countdown as usual
-        expect(econLine(at('2027-01-27T18:00:00Z'))).toMatchObject({ text: '🔔 FOMC today 2:00 ET · in 1h 0m', alert: true });
-        // the window still inside BLS's dates: "Next" as normal
-        expect(econLine(at('2026-12-01T15:00:00Z')).text.startsWith('Next · ')).toBe(true);
+        // As if BLS's schedule still ended 2026-12-30 (the case before its 2027 dates were copied in)
+        const saved = [SERIES.cpi.through, SERIES.jobs.through];
+        SERIES.cpi.through = SERIES.jobs.through = '2026-12-30';
+        try {
+            // Wed 20 Jan 2027 10:00 EST
+            expect(econLine(at('2027-01-20T15:00:00Z'))).toEqual({
+                text: 'FOMC Jan 27 2:00 ET', alert: false, segments: [{ text: 'FOMC Jan 27 2:00 ET', hot: false }],
+            });
+            // ...and on the day, the amber countdown as usual
+            expect(econLine(at('2027-01-27T18:00:00Z'))).toMatchObject({ text: '🔔 FOMC today 2:00 ET · in 1h 0m', alert: true });
+            // the window still inside BLS's dates: "Next" as normal
+            expect(econLine(at('2026-12-01T15:00:00Z')).text.startsWith('Next · ')).toBe(true);
+        } finally {
+            [SERIES.cpi.through, SERIES.jobs.through] = saved;
+        }
+        // with the 2027 dates in, the same day says "Next" again
+        expect(econLine(at('2027-01-20T15:00:00Z')).text.startsWith('Next · ')).toBe(true);
     });
 
     test('nothing within 14 days → null (the line hides)', () => {
         expect(econLine(at('2026-12-11T15:00:00Z'))).toBeNull();
-        expect(econLine(at('2027-01-01T15:00:00Z'))).toBeNull();
+        expect(econLine(at('2027-12-11T15:00:00Z'))).toBeNull();
         expect(econLine(NaN)).toBeNull();
     });
 });

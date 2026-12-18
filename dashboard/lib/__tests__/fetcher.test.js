@@ -2,7 +2,7 @@
  * proxyFetch error messages reach public `_meta.messages`, so a key in the URL
  * (e.g. FRED api_key in /api/fear-greed) must never appear in them.
  */
-import { maskUrl, proxyFetch, fetchJson } from '../fetcher';
+import { maskUrl, proxyFetch, fetchJson, fetchText } from '../fetcher';
 
 describe('maskUrl', () => {
     test('masks api_key / apikey / token / key params, keeps the rest', () => {
@@ -46,5 +46,30 @@ describe('proxyFetch error messages', () => {
             new Promise((r) => setTimeout(() => r('still pending'), 1000)),
         ]);
         expect(err).toBeInstanceOf(Error);
+    });
+    test('a fetch that ignores the abort signal still times out (Next cached fetch piping a stalled body, 17 Dec 2026)', async () => {
+        // Next's Data Cache reads the whole body before fetch() resolves and does not honour our signal:
+        // /api/spy-daily-move hung ~2 min on Nasdaq's stalled body. The deadline must not need the signal.
+        global.fetch = jest.fn(() => new Promise(() => {}));
+        const t0 = Date.now();
+        const err = await Promise.race([
+            fetchJson('https://x/stall?key=SECRETKEY', { timeout: 50 }).catch((e) => e),
+            new Promise((r) => setTimeout(() => r('still pending'), 1000)),
+        ]);
+        expect(err).toBeInstanceOf(Error);
+        expect(err.message).toContain('timed out');
+        expect(err.message).not.toContain('SECRETKEY');
+        expect(Date.now() - t0).toBeLessThan(500);
+    });
+
+    test('a body that ignores the abort signal still times out', async () => {
+        global.fetch = jest.fn(async () => ({ ok: true, json: () => new Promise(() => {}), text: () => new Promise(() => {}) }));
+        for (const f of [fetchJson, fetchText]) {
+            const err = await Promise.race([
+                f('https://x/stall', { timeout: 50 }).catch((e) => e),
+                new Promise((r) => setTimeout(() => r('still pending'), 1000)),
+            ]);
+            expect(err).toBeInstanceOf(Error);
+        }
     });
 });

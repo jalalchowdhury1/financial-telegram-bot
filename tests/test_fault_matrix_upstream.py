@@ -287,3 +287,30 @@ class LiveTierSwitches(unittest.TestCase):
                 names |= set(re.findall(r"'([a-z_]+)'", args))
             live = {n for n in names if not self.KEPT.search(n)}
             self.assertLessEqual(live, set(faults.split(",")), f"{route} copy row {faults!r} leaves a live tier on")
+
+
+class Spy3yGetsRetry(unittest.TestCase):
+    """FAKE /api/spy answers: Lambda + Nasdaq timed out once (17 Dec 2026 21:44, 78/81); the 3Y check is re-tried."""
+    MISSING = (200, {"return3y": None, "_meta": {"messages": ["Lambda failed: timeout"]}}, 1.0, None)
+    GOOD = (200, {"return3y": 52.5}, 1.0, None)
+
+    def run_check(self, answers):
+        with mock.patch.object(fault_matrix, "fetch", side_effect=answers), \
+                mock.patch.object(fault_matrix.time, "sleep") as slept:
+            return fault_matrix.spy_3y_with_retry(), slept
+
+    def test_missing_then_good_passes_on_retry(self):
+        (ok, msg), slept = self.run_check([self.MISSING, self.MISSING, self.GOOD, self.GOOD])
+        slept.assert_called_once_with(30)
+        self.assertTrue(ok, msg)
+        self.assertIn("re-try; 1st try: 3Y missing", msg)
+
+    def test_missing_twice_still_fails(self):
+        (ok, msg), _ = self.run_check([self.MISSING] * 4)
+        self.assertFalse(ok)
+        self.assertIn("failed twice", msg)
+
+    def test_tripwire_main_uses_the_retry(self):
+        import inspect
+        src = inspect.getsource(fault_matrix.main)
+        self.assertIn("spy_3y_with_retry()", src, "main() calls spy_3y_agrees with no re-try again")
