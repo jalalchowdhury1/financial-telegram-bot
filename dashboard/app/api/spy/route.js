@@ -58,7 +58,7 @@ export async function GET(request) {
         return Response.json({ lambda: pick(lam), fallback: pick(fb), messages });
     }
 
-    // Never-throws: Lambda -> Polygon(+Finnhub/CNBC spot) -> Nasdaq(+spot) -> Yahoo
+    // Never-throws: Lambda -> Polygon(+Finnhub/CNBC spot) -> Nasdaq(+spot) -> CNBC bars(+spot) -> Yahoo
     // -> flagged older close -> last-known-good -> error skeleton (lib/spyTiers.js).
     const faults = faultsFrom(request);
     return serve('spy', async () => {

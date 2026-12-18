@@ -9,6 +9,7 @@ jest.mock('../sources', () => ({
     polygonDaily: jest.fn(),
     finnhubQuote: jest.fn(),
     cnbcQuotes: jest.fn(),
+    cnbcBars: jest.fn(),
     nasdaqHistory: jest.fn(),
     nasdaqQuote: jest.fn(),
     yahooChart: jest.fn(),
@@ -40,7 +41,7 @@ const F = (...names) => new Set(names);
 
 beforeEach(() => {
     jest.resetAllMocks();
-    for (const k of ['polygonDaily', 'finnhubQuote', 'cnbcQuotes', 'nasdaqHistory', 'nasdaqQuote', 'yahooChart']) {
+    for (const k of ['polygonDaily', 'finnhubQuote', 'cnbcQuotes', 'cnbcBars', 'nasdaqHistory', 'nasdaqQuote', 'yahooChart']) {
         src[k].mockRejectedValue(new Error(`${k} offline`));
     }
 });
@@ -398,7 +399,54 @@ describe('Nasdaq reads skip the Data Cache (17 Dec 2026: a stalled cached fill h
         const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'spyTiers.js'), 'utf8');
         expect(src).toMatch(/const NASDAQ_OPTS = \{[^}]*revalidate: 0[^}]*\}/);
         const calls = src.match(/nasdaq(Quote|History)\([^)]*\)/g) || [];
-        expect(calls.length).toBeGreaterThanOrEqual(3);
+        expect(calls.length).toBeGreaterThanOrEqual(2);
         for (const c of calls) expect(c).toMatch(/NASDAQ_OPTS|revalidate: 0/);
+    });
+});
+
+describe('Nasdaq is not alone under SPY long history (18 Dec 2026: Vercel timed out on Nasdaq every night)', () => {
+    const NQ_TIMEOUT = new Error('Fetch timed out for https://api.nasdaq.com/api/quote/SPY/historical after 6000ms');
+
+    test('known-bad replay: Lambda off, Nasdaq times out → 3Y still filled, from CNBC bars', async () => {
+        const p = bars(500, '2026-10-08');
+        const cb = bars(1000, '2026-10-09', { base: 400 - 499 * 0.5 }); // same price on the same dates
+        src.polygonDaily.mockResolvedValue(poly(p));
+        src.finnhubQuote.mockResolvedValue({ current: 700, prevClose: p[p.length - 1].price, t: OPEN / 1000 });
+        src.nasdaqHistory.mockRejectedValue(NQ_TIMEOUT);
+        src.cnbcBars.mockResolvedValue(cb);
+        const msgs = [];
+        const out = await fallbackSpy(msgs, F(), { env: ENV, now: OPEN });
+        const base = cb.filter((b) => b.date <= '2023-10-09').pop().price;
+        expect(out.return3y).toBeCloseTo(((700 - base) / base) * 100, 6);
+        expect(msgs.join(' ')).toMatch(/3Y from Nasdaq unavailable: Fetch timed out/);
+        expect(msgs.join(' ')).not.toMatch(/3Y from CNBC bars unavailable/);
+    });
+
+    test('known-bad replay: Lambda, Polygon, Finnhub off + Nasdaq times out → live CNBC bars + CNBC spot, not a saved copy', async () => {
+        const cb = bars(1000, '2026-10-08');
+        src.nasdaqHistory.mockRejectedValue(NQ_TIMEOUT);
+        src.cnbcBars.mockResolvedValue(cb);
+        src.cnbcQuotes.mockResolvedValue(cnbc(900, 1, '2026-10-09'));
+        const msgs = [];
+        const out = await fallbackSpy(msgs, F('polygon', 'finnhub'), { env: ENV, now: OPEN });
+        expect(out._meta.source).toBe('CNBC bars + CNBC (fallback)');
+        expect(out._meta.stale).toBeUndefined();
+        expect(out.current).toBe(900);
+        expect(out.return3y).not.toBeNull();
+        expect(msgs.join(' ')).toMatch(/Nasdaq fallback failed: Fetch timed out/);
+    });
+
+    test('the cnbc switch turns CNBC bars off too (the drill copy row stays a copy)', async () => {
+        src.cnbcBars.mockResolvedValue(bars(1000, '2026-10-09'));
+        await expect(fallbackSpy([], F('polygon', 'nasdaq', 'cnbc', 'yahoo'), { env: ENV, now: OPEN })).rejects.toThrow(/all SPY tiers failed/);
+        expect(src.cnbcBars).not.toHaveBeenCalled();
+    });
+
+    test('tripwire: LONG_BARS keeps a second live source behind Nasdaq, and it skips the Data Cache', () => {
+        const code = require('fs').readFileSync(require('path').join(__dirname, '..', 'spyTiers.js'), 'utf8');
+        const list = (code.match(/const LONG_BARS = \[([\s\S]*?)\n\];/) || [])[1] || '';
+        expect(list).toMatch(/nasdaqHistory\('SPY', NASDAQ_OPTS\)/);
+        expect(list).toMatch(/cnbcBars\('SPY', \{[^}]*revalidate: 0[^}]*\}\)/);
+        expect((list.match(/^\s*\['/gm) || []).length).toBeGreaterThanOrEqual(2);
     });
 });

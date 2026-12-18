@@ -384,6 +384,9 @@ The repo is **public** — keys NEVER go in code; they live in **Vercel env vars
   `deadline()` (lib/__tests__/fetcher.test.js "ignores the abort signal" catches it). The race frees our code,
   not Next's cache fill: a cached URL whose fill stalled stays locked on that instance (prod Nasdaq "timed out
   after 6000ms" for hours, preview fine). Nasdaq SPY reads are `revalidate: 0` (spyTiers tripwire test).
+  That was not the whole cause: on 18 Dec Vercel still timed out on Nasdaq while the Mac's Node read it in
+  0.6 s (Nasdaq walls cloud IPs at times). SPY long history is `LONG_BARS` = Nasdaq → CNBC date-range bars
+  (`cnbcBars`, ~4y raw closes, gate `cnbc`); never leave Nasdaq alone there (spyTiers tripwire test).
 - **Never-throw routes.** Every cached `/api/*` GET (`spy`, `spy-daily-move`,
   `market-extra`, `polymarket`, `fred`) wraps its *entire* body in
   `lib/store.js: serve(key, produce, opts)`, which cascades **live → fallbacks →

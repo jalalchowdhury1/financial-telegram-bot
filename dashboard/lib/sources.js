@@ -234,6 +234,30 @@ export async function cnbcHistory(symbol, { range = '3M', revalidate = 1800, tim
 }
 
 /**
+ * CNBC daily bars by DATE RANGE (KEYLESS) -> ascending [{date, price, open}] of RAW closes, ~4y in one
+ * call (SPY: 1,014 bars in 0.5 s; 2022-12-01 407.38 and 2023-12-18 471.97 = Nasdaq's raw closes,
+ * checked 18 Dec 2026). The charts/*.json ranges above stop at ~3y daily, one session short of a 3Y base.
+ * Nasdaq's long-history backup: Vercel's reads of Nasdaq timed out every night from 17 Dec 2026.
+ */
+export async function cnbcBars(symbol, { years = 4, revalidate = 0, timeout = 6000, now = new Date() } = {}) {
+    const ymd = (t) => new Date(t).toISOString().slice(0, 10).replace(/-/g, '');
+    const from = ymd(now.getTime() - (years * 365.25 + 14) * 864e5);
+    const url = `https://ts-api.cnbc.com/harmony/app/bars/${encodeURIComponent(symbol)}/1D/${from}000000/${ymd(now.getTime() + 864e5)}000000/unadjusted/EST5EDT.json`;
+    const data = await fetchJson(url, { revalidate, timeout });
+    const byDate = new Map(); // a date can carry several bars: keep the latest tradeTime
+    for (const b of data?.barData?.priceBars || []) {
+        const price = parseFloat(b.close), tt = String(b.tradeTime || '');
+        if (!Number.isFinite(price) || price <= 0 || tt.length < 8) continue;
+        const date = `${tt.slice(0, 4)}-${tt.slice(4, 6)}-${tt.slice(6, 8)}`;
+        if (byDate.has(date) && byDate.get(date).tt > tt) continue;
+        const open = parseFloat(b.open);
+        byDate.set(date, { tt, bar: { date, price, ...(Number.isFinite(open) && open > 0 ? { open } : {}) } });
+    }
+    if (!byDate.size) throw new Error(`CNBC bars: none for ${symbol}${data?.statusMessage ? ` (${String(data.statusMessage).slice(0, 90)})` : ''}`);
+    return [...byDate.values()].map((x) => x.bar).sort((a, b) => (a.date < b.date ? -1 : 1));
+}
+
+/**
  * Nasdaq.com historical quotes (KEYLESS JSON) -> ascending [{date, price, open}] of DAILY
  * closes. One call returns up to ~10y (2,500+ rows) — so it can stand in for both
  * the recent-daily and the long-history tier. Rows are newest-first with

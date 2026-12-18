@@ -4,7 +4,7 @@
  * fault set and a `now`, and returns a payload or throws. The routes wrap them in
  * serve() (never-throws + last-known-good).
  *
- *   /api/spy:            Polygon bars → Nasdaq bars → Yahoo, each with a live spot
+ *   /api/spy:            Polygon bars → Nasdaq bars → CNBC bars → Yahoo, each with a live spot
  *                        overlay (Finnhub → CNBC). A tier whose newest bar is NOT the
  *                        latest session and that has no fresh spot is held back as a
  *                        flagged-stale candidate, served only if every tier fails.
@@ -18,7 +18,7 @@
  * no splits, so they line up with Polygon's split-adjusted bars to the cent.
  */
 
-import { yahooChart, polygonDaily, finnhubQuote, cnbcQuotes, nasdaqHistory, nasdaqQuote, dailyChange } from './sources';
+import { yahooChart, polygonDaily, finnhubQuote, cnbcQuotes, cnbcBars, nasdaqHistory, nasdaqQuote, dailyChange } from './sources';
 import { calculateRSI } from './finance';
 import { gate } from './faults';
 import { etParts, sessionOf } from './marketClock';
@@ -33,6 +33,13 @@ const fmtPct = (p) => `${p >= 0 ? '+' : ''}${p.toFixed(2)}%`;
 // per-URL lock, so one Nasdaq body that stalled held that URL for every later request on the instance
 // (prod: 'timed out after 6000ms' for hours while a fresh preview read it in 1 s). Only hit when the Lambda fails.
 const NASDAQ_OPTS = { years: 4, revalidate: 0, timeout: 6000 };
+// ~4y daily bars: Nasdaq, then CNBC's date-range bars (gate 'cnbc'). 18 Dec 2026: Vercel's Nasdaq reads timed
+// out every night (the Mac's Node read the same URL in 0.6 s) and with nothing behind Nasdaq the 3Y top-up and
+// the Polygon-down tier went to a saved copy. A tier's own reason is kept per source in the messages.
+const LONG_BARS = [
+    ['Nasdaq', 'nasdaq', () => nasdaqHistory('SPY', NASDAQ_OPTS)],
+    ['CNBC bars', 'cnbc', () => cnbcBars('SPY', { years: 4, revalidate: 0, timeout: 6000 })],
+];
 
 /**
  * The newest NYSE session whose regular open has passed (ET): today from 9:30 on a
@@ -196,23 +203,26 @@ async function fromBars(label, history, ctx, extra = {}) {
     };
 }
 
-/** 3Y return for a short (Polygon ~2y) series, from Nasdaq bars that line up with it. null if they don't. */
-async function nasdaq3y(current, history, ctx, asOf) {
+/** 3Y return for a short (Polygon ~2y) series, from long bars (Nasdaq, then CNBC) that line up with it. null if none do. */
+async function long3y(current, history, ctx, asOf) {
     const lastBar = history[history.length - 1];
-    try {
-        const h = await gate('nasdaq', ctx.faults, () => nasdaqHistory('SPY', NASDAQ_OPTS));
-        const upto = h.filter((b) => b.date <= lastBar.date);
-        const tail = upto[upto.length - 1];
-        // Nasdaq's daily table lags a session in the evening (17 Nov 2026, 21:50 ET: newest 11/16 while
-        // Polygon had 11/17), so line up on Nasdaq's newest bar against Polygon's bar of that same date.
-        const twin = tail && history.slice(-2).find((b) => b.date === tail.date);
-        if (!twin || Math.abs(tail.price / twin.price - 1) > 0.005) {
-            throw new Error(`bars do not line up (${tail?.date} ${tail?.price} vs ${lastBar.date} ${lastBar.price})`);
-        }
-        const r = return3yFrom(upto, current, asOf);
-        if (r == null) throw new Error(`only ${upto.length} bars`);
-        return r;
-    } catch (e) { ctx.messages.push(`3Y from Nasdaq unavailable: ${e.message}`); return null; }
+    for (const [name, fault, read] of LONG_BARS) {
+        try {
+            const h = await gate(fault, ctx.faults, read);
+            const upto = h.filter((b) => b.date <= lastBar.date);
+            const tail = upto[upto.length - 1];
+            // Nasdaq's daily table lags a session in the evening (17 Nov 2026, 21:50 ET: newest 11/16 while
+            // Polygon had 11/17), so line up on Nasdaq's newest bar against Polygon's bar of that same date.
+            const twin = tail && history.slice(-2).find((b) => b.date === tail.date);
+            if (!twin || Math.abs(tail.price / twin.price - 1) > 0.005) {
+                throw new Error(`bars do not line up (${tail?.date} ${tail?.price} vs ${lastBar.date} ${lastBar.price})`);
+            }
+            const r = return3yFrom(upto, current, asOf);
+            if (r == null) throw new Error(`only ${upto.length} bars`);
+            return r;
+        } catch (e) { ctx.messages.push(`3Y from ${name} unavailable: ${e.message}`); }
+    }
+    return null;
 }
 
 /** Yahoo prevClose from bars: chartPreviousClose is the close BEFORE THE RANGE (5 years ago on range=5y). */
@@ -224,7 +234,7 @@ function yahooPrev(y) {
 }
 
 /**
- * /api/spy direct tiers: Polygon(+spot) → Nasdaq(+spot) → Yahoo → stale candidate → throw.
+ * /api/spy direct tiers: Polygon(+spot) → Nasdaq(+spot) → CNBC bars(+spot) → Yahoo → stale candidate → throw.
  * `messages` collects the reasons each tier was passed over.
  */
 export async function fallbackSpy(messages, faults = new Set(), { env = process.env, now = Date.now() } = {}) {
@@ -241,7 +251,7 @@ export async function fallbackSpy(messages, faults = new Set(), { env = process.
             if (return3yFrom(p.history, lastBar.price) == null) {
                 const spot = await spotOnce(ctx);
                 const live = spot && plausible(spot.current, lastBar.price);
-                extra.return3y = await nasdaq3y(live ? spot.current : lastBar.price, p.history, ctx, live ? ctx.expected : lastBar.date);
+                extra.return3y = await long3y(live ? spot.current : lastBar.price, p.history, ctx, live ? ctx.expected : lastBar.date);
             }
             const out = keep(await fromBars('Polygon', p.history, ctx, extra));
             if (out) return out;
@@ -250,12 +260,13 @@ export async function fallbackSpy(messages, faults = new Set(), { env = process.
         messages.push('POLYGON_KEY not configured');
     }
 
-    // 2) Nasdaq (KEYLESS, reachable from Vercel; ~4y of daily closes → full 3Y).
-    try {
-        const h = await gate('nasdaq', faults, () => nasdaqHistory('SPY', NASDAQ_OPTS));
-        const out = keep(await fromBars('Nasdaq', h, ctx));
-        if (out) return out;
-    } catch (e) { messages.push(`Nasdaq fallback failed: ${e.message}`); }
+    // 2) Nasdaq, then CNBC bars (KEYLESS; ~4y of daily closes → full 3Y).
+    for (const [name, fault, read] of LONG_BARS) {
+        try {
+            const out = keep(await fromBars(name, await gate(fault, faults, read), ctx));
+            if (out) return out;
+        } catch (e) { messages.push(`${name} fallback failed: ${e.message}`); }
+    }
 
     // 3) Yahoo 5y — best effort (429s from Vercel/cloud IPs; fine locally). Raw closes: adjusted
     //    ones fold dividends into old prices (3Y 86.75% vs 80.10%, 2026-10-10).
