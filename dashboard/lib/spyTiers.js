@@ -29,7 +29,10 @@ const addDays = (date, n) => new Date(Date.parse(`${date}T12:00:00Z`) + n * 864e
 // A spot more than 15% off the newest bar is a vendor glitch, not a SPY move.
 const plausible = (spot, ref) => Number.isFinite(spot) && spot > 0 && (!ref || Math.abs(spot / ref - 1) < 0.15);
 const fmtPct = (p) => `${p >= 0 ? '+' : ''}${p.toFixed(2)}%`;
-const NASDAQ_OPTS = { years: 4, revalidate: 3600, timeout: 6000 }; // one URL per day → shared Data Cache hit
+// revalidate 0 (was 3600, 17 Dec 2026): Next's Data Cache fills a cached fetch with no abort signal under a
+// per-URL lock, so one Nasdaq body that stalled held that URL for every later request on the instance
+// (prod: 'timed out after 6000ms' for hours while a fresh preview read it in 1 s). Only hit when the Lambda fails.
+const NASDAQ_OPTS = { years: 4, revalidate: 0, timeout: 6000 };
 
 /**
  * The newest NYSE session whose regular open has passed (ET): today from 9:30 on a
@@ -291,7 +294,8 @@ export async function fallbackMove(messages, faults = new Set(), { env = process
     // Nasdaq quote (keyless, dated). Added 2026-10-09: Polygon's free tier never has
     // today's bar and Yahoo 429s Vercel, so behind CNBC there was no live tier at all.
     try {
-        const q = await gate('nasdaq', faults, () => nasdaqQuote('SPY'));
+        // revalidate 0, like NASDAQ_OPTS: cached, a stalled Nasdaq body held this route ~2 min (17 Dec 2026).
+        const q = await gate('nasdaq', faults, () => nasdaqQuote('SPY', { revalidate: 0 }));
         if (q.asOf < expected) throw new Error(`quote dated ${q.asOf} is not the latest session ${expected}; skipped`);
         return { value: fmtPct(q.changePct), source: 'Nasdaq (fallback)', asOf: q.asOf };
     } catch (e) { messages.push(`Nasdaq failed: ${e.message}`); }

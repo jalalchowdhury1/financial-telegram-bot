@@ -381,7 +381,9 @@ The repo is **public** — keys NEVER go in code; they live in **Vercel env vars
   `deadline()` race is the only timeout that holds: Next's cached fetch (revalidate > 0) ignores the abort
   signal while it pipes a body into the Data Cache (17 Dec 2026: Nasdaq stalled mid-body, /api/spy-daily-move
   hung ~2 min, "failed to pipe response"). A bare `fetch()` to a third party needs its own race; never remove
-  `deadline()` (lib/__tests__/fetcher.test.js "ignores the abort signal" catches it).
+  `deadline()` (lib/__tests__/fetcher.test.js "ignores the abort signal" catches it). The race frees our code,
+  not Next's cache fill: a cached URL whose fill stalled stays locked on that instance (prod Nasdaq "timed out
+  after 6000ms" for hours, preview fine). Nasdaq SPY reads are `revalidate: 0` (spyTiers tripwire test).
 - **Never-throw routes.** Every cached `/api/*` GET (`spy`, `spy-daily-move`,
   `market-extra`, `polymarket`, `fred`) wraps its *entire* body in
   `lib/store.js: serve(key, produce, opts)`, which cascades **live → fallbacks →

@@ -392,3 +392,13 @@ describe('routes: fault names reach the tiers; stale builds are not "good"', () 
         expect(src.finnhubQuote).not.toHaveBeenCalled();
     });
 });
+
+describe('Nasdaq reads skip the Data Cache (17 Dec 2026: a stalled cached fill held the URL for hours)', () => {
+    test('tripwire: every Nasdaq call in spyTiers.js is revalidate 0', () => {
+        const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'spyTiers.js'), 'utf8');
+        expect(src).toMatch(/const NASDAQ_OPTS = \{[^}]*revalidate: 0[^}]*\}/);
+        const calls = src.match(/nasdaq(Quote|History)\([^)]*\)/g) || [];
+        expect(calls.length).toBeGreaterThanOrEqual(3);
+        for (const c of calls) expect(c).toMatch(/NASDAQ_OPTS|revalidate: 0/);
+    });
+});
