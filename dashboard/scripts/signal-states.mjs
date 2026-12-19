@@ -6,4 +6,4 @@
  */
 import { signalFeed } from '../lib/signalFeed.js';
 
-console.log(JSON.stringify(await signalFeed(process.env.DASH_BASE || 'https://financial-telegram-bot-beryl.vercel.app'), null, 1));
+console.log(JSON.stringify((await signalFeed(process.env.DASH_BASE || 'https://financial-telegram-bot-beryl.vercel.app')).states, null, 1));
