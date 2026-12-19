@@ -2390,6 +2390,11 @@ once (`~/.local/state/signal-ping/seen.json`, written tmp + rename) and only whi
 send isn't saved, so it retries the next day. `--dry` sends nothing; `--fake <id>` is a FAKE end-to-end
 test. Log: `~/Library/Logs/signal-ping.log`. Rename a signal id and the next fire of it rings again — harmless.
 
+`/api/signals` (19 Dec 2026) serves the same states for his phone widget (Claude app, "Market Tape", every 30 min):
+`lib/signalFeed.js` holds the loader (`signalFeed`, shared with the script) and `signalUntil`, the day each signal
+stops speaking, by /v2's own rules (AAII: 6 months after its newest 20+ survey; a combo: 6 months after its last fire,
+or after today while both legs are past their lines; VIX: none). Change a "Bullish to" rule on /v2 → change `signalUntil` too.
+
 A quiet run is not proof of calm markets (31 Oct 2026 robustness pass):
 - A run that worked ends on `ok <date> · <N> signals`. That line is what the fleet row
   `signal-ping (dashboard signal fires -> one ping)` reads (github-notion-sync `fleet_health.py`, red after 26 h).
