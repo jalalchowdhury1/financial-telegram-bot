@@ -15,7 +15,7 @@ export async function GET(request) {
     const faults = faultsFrom(request);
     return serve('split', async () => {
         trip('gist', faults);
-        const res = await fetch(`${EXTERNAL_URLS.SPLIT_GIST}?t=${Date.now()}`, { cache: 'no-store', next: { revalidate: 0 } });
+        const res = await fetch(`${EXTERNAL_URLS.SPLIT_GIST}?t=${Date.now()}`, { cache: 'no-store', next: { revalidate: 0 }, signal: AbortSignal.timeout(8000) });
         if (!res.ok) throw new Error(`gist returned ${res.status}`);
         const snap = await res.json();
         if (!validateSplit(snap)) throw new Error('snapshot failed validation');

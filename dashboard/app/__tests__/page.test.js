@@ -505,3 +505,14 @@ it('only a side feed landing live never stamps the header "Updated" (audit D10)'
     await waitFor(() => expect(screen.getByLabelText('Refresh all data')).not.toBeDisabled());
     expect(document.querySelector('header').textContent).not.toMatch(/Updated|just now|ago/);
 });
+
+it('a cached last-good answer (_meta.stale) never stamps the header "Updated"', async () => {
+    mockRoutes({
+        '/api/spy': Promise.resolve({ status: 200, json: async () => ({ ...spyPayload, _meta: { source: 'Polygon', stale: true, hasErrors: true } }) }),
+        '/api/market-extra': Promise.resolve({ status: 200, json: async () => ({}) }),
+    });
+    render(<Dashboard />);
+    await waitFor(() => expect(screen.getByText('$612.34')).toBeInTheDocument());   // still drawn: only the stamp waits
+    await waitFor(() => expect(screen.getByLabelText('Refresh all data')).not.toBeDisabled());
+    expect(document.querySelector('header').textContent).not.toMatch(/Updated|just now|ago/);
+});

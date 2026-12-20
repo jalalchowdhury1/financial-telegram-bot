@@ -57,3 +57,11 @@ export const quoteDay = (cur, last) => {
     if ((wd !== 6 && wd !== 0) || evening) return d;
     return cur?.settleDate && cur.settleDate < d ? cur.settleDate : new Date(Date.parse(`${d}T12:00:00Z`) - (wd === 6 ? 1 : 2) * 864e5).toISOString().slice(0, 10);
 };
+
+/** A CNBC metals leg's current price: when quoteDay moves the quote back to a closed session and the daily bars hold
+ *  that session's settle, the settle (CNBC's weekend quote is a pre-settlement print: copper 5.4665 v settle 5.4500,
+ *  20 Dec 2026); otherwise the quote, else the last bar. */
+export const quotePrice = (cur, last) => {
+    const day = quoteDay(cur, last);
+    return cur && day !== cur.asOf && last?.date === day ? last.price : cur?.price ?? last?.price;
+};

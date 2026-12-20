@@ -91,7 +91,7 @@ export default function useFeeds() {
                 const res = await getJson(path, { bust });
                 got[key] = res;
                 if (isLiveAnswer(key, res)) {
-                    if (['spy', 'sheets', 'fg', 'fred'].includes(key)) live++; // a side feed alone is not 'Updated'
+                    if (['spy', 'sheets', 'fg', 'fred'].includes(key) && !res?._meta?.stale) live++; // a side feed alone, or a cached last-good copy, is not 'Updated'
                     put(key, res);
                     dropSaved(key);
                     landedRef.current = { ...landedRef.current, [key]: Date.now() };

@@ -513,6 +513,10 @@ describe('buildState', () => {
         expect(lines[1]).toContain('Fear & Greed');
     });
 
+    test('AAII line names the spread the way AAIIDiff is built: bear − bull (lib/aaii.js)', () => {
+        expect(buildState(data())).toMatch(/^10\. AAII bear−bull /m);
+    });
+
     test('never contains "NotSoBoring" or "FrontRunner"', () => {
         const d = data();
         const state = buildState(d);

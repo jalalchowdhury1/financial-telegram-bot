@@ -171,7 +171,8 @@ export function computeWindow(series, key) {
         i0 = 0;
     }
     const pts = series.slice(i0);
-    if (pts.length < 3) return null;
+    // YTD on the year's first session is just the 31 Dec close + today's: two points are a real move.
+    if (pts.length < (key === 'YTD' ? 2 : 3)) return null;
     const r0 = pts[0].f / pts[0].b;
     const relAt = (p) => ((p.f / p.b) / r0 - 1) * 100;
 

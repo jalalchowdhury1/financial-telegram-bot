@@ -6,16 +6,29 @@
  */
 import { kvCall } from '../../../lib/kv';
 import { LIMIT, cleanEnv } from '../../../lib/ask';
+import { ipKey } from '../../../lib/contact';
 
 export const dynamic = 'force-dynamic';
 const out = (body, status = 200) => Response.json(body, { status, headers: { 'cache-control': 'no-store' } });
 const Q = 'algos:ask:q';
+const PER_IP = 40;   // a day: his busiest day so far was 26; one caller can no longer use up the shared 80
 
 export async function POST(request) {
+    // As /api/contact: only this site's own page may post (a JSON content-type forces a preflight a foreign page fails,
+    // and a browser's cross-site marker is refused outright).
+    const from = request.headers.get('sec-fetch-site');
+    if (!/^application\/json\b/i.test(request.headers.get('content-type') || '') || (from && from !== 'same-origin')) return out({ error: 'type' }, 415);
     let body = null;
     try { body = await request.json(); } catch { /* not JSON: refused below */ }
     const env = cleanEnv(body?.env);
     if (!env) return out({ error: 'shape' }, 400);
+    // The caller's own count first, so a refused caller never uses up the shared 80.
+    const ip = (request.headers.get('x-forwarded-for') || 'none').split(',')[0].trim().slice(0, 60);
+    const mine = `fin:ask:ip:${new Date().toISOString().slice(0, 10)}:${ipKey(ip)}`;
+    const m = await kvCall(`/incr/${encodeURIComponent(mine)}`);
+    if (!m) return out({ error: 'store' }, 503);
+    await kvCall(`/expire/${encodeURIComponent(mine)}/172800`);
+    if (m.result > PER_IP) return out({ error: 'limit' }, 429);
     const day = `fin:ask:n:${new Date().toISOString().slice(0, 10)}`;
     const n = await kvCall(`/incr/${encodeURIComponent(day)}`);
     if (!n) return out({ error: 'store' }, 503);

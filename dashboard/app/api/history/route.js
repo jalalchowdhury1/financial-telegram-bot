@@ -26,9 +26,12 @@ import { serve } from '../../../lib/store';
 import { faultsFrom, trip } from '../../../lib/faults';
 import { parseCsvLine } from '../../../lib/sheetLkg';
 import { buildDigest, buildChartSeries, officialUsdcad } from '../../../lib/marks';
-import { fetchJson } from '../../../lib/fetcher';
+import { fetchJson, fetchText } from '../../../lib/fetcher';
 import { buildMoveDigest } from '../../../lib/whatMoved';
 import { newestRowOf } from '../../../lib/servedFreshness';
+
+// Worst case: the sheet's 12 s + FRED USD/CAD's 6 s + a last-good read, well inside 30 s.
+export const maxDuration = 30;
 
 const SHEET_CSV =
     'https://docs.google.com/spreadsheets/d/1lA-_yjLMc3qDTt9sogSPQrCohNULIk5wwJYfb5wIHfc/export?format=csv&gid=0';
@@ -37,24 +40,12 @@ const FETCH_TIMEOUT_MS = 12000;
 /** Guard against a runaway sheet: ~2 rows/day, so this is many years of headroom. */
 const MAX_ROWS = 20000;
 
-/** Fetch the CSV with a hard deadline; the caller turns any failure into an empty digest. */
+/** Fetch the CSV with a hard deadline (fetchText's race: Next ignores an abort while filling its Data Cache); the caller turns any failure into an empty digest. */
 async function fetchSheetCsv(faults) {
     trip('history_sheet', faults);
-    const ctl = new AbortController();
-    const timer = setTimeout(() => ctl.abort(), FETCH_TIMEOUT_MS);
-    try {
-        const res = await fetch(SHEET_CSV, {
-            signal: ctl.signal,
-            // The scraper appends twice daily; a 30-min cache matches the rest of
-            // the dashboard and keeps this off the request path most of the time.
-            next: { revalidate: 1800 },
-            headers: { 'user-agent': 'financial-dashboard/1.0' },
-        });
-        if (!res.ok) throw new Error(`sheet HTTP ${res.status}`);
-        return await res.text();
-    } finally {
-        clearTimeout(timer);
-    }
+    // The scraper appends twice daily; a 30-min cache matches the rest of
+    // the dashboard and keeps this off the request path most of the time.
+    return fetchText(SHEET_CSV, { revalidate: 1800, timeout: FETCH_TIMEOUT_MS, headers: { 'user-agent': 'financial-dashboard/1.0' } });
 }
 
 /** FRED's official USD/CAD days since `from` (DEXCAUS, published about a week behind); [] on any failure: the sheet's own values stay. */

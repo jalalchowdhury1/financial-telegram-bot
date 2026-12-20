@@ -25,7 +25,7 @@ import { fetchJson, fetchText } from './fetcher';
 import { splitCsvLine } from './horsemen';
 import { loadLastGood, loadLastGoodKV } from './store';
 import { defaultKv } from './kv';
-import { sessionOf } from './marketClock';
+import { etParts, sessionOf } from './marketClock';
 
 export const HIST = 260;
 const DAY_MS = 864e5;
@@ -124,16 +124,18 @@ export function cnbcMetricFrom(quote, bars, { freshDays = FRESH_DAYS.cnbc, now =
 }
 
 /**
- * Drop a last bar dated off-session (weekend / NYSE holiday) that only repeats the bar
- * before it: the Lambda appends CNBC's Saturday-dated Friday settle as a new bar, which
- * zeroes dailyChange (What moved then drops the day's oil move). A real Sunday-evening
- * futures price differs from Friday's, so it stays. Returns `asc` itself when unchanged.
+ * Drop a last bar that is not a futures session: the Lambda appends CNBC's weekend-stamped late quote as a new bar,
+ * at Friday's price (zeroing dailyChange) or another one (19 Dec 2026: 81.60 +0.09 on a Saturday, Friday's settle
+ * 81.25 −0.26). The weekend rule is quoteDay's (lib/origin.js): Saturday, and Sunday before the 18:00 ET reopen, are
+ * not sessions; once Sunday 18:00 ET has passed a Sunday bar is the reopen price and stays. Weekday holidays are left
+ * alone (futures trade some NYSE holidays). Returns `asc` itself when unchanged.
  */
-export function dropPhantomBar(asc) {
+export function dropPhantomBar(asc, now = Date.now()) {
     const n = Array.isArray(asc) ? asc.length : 0;
     if (n < 2) return asc;
-    const last = asc[n - 1];
-    return !sessionOf(last.date) && last.price === asc[n - 2].price ? asc.slice(0, -1) : asc;
+    const d = asc[n - 1].date, wd = new Date(`${d}T12:00:00Z`).getUTCDay(), et = etParts(now);
+    const reopened = wd === 0 && (et.date > d || (et.date === d && et.min >= 18 * 60));
+    return wd === 6 || (wd === 0 && !reopened) ? asc.slice(0, -1) : asc;
 }
 
 /** Fawaz currency-api payload → { current, asOf } for one USD pair, or throws. */

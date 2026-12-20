@@ -27,10 +27,29 @@ describe('resolvePeRatio', () => {
         expect(r).toMatchObject({ peRatio: 26.66, peSource: 'multpl', peIsCape: false, peAsOf: null });
     });
 
-    test('?_fail=pe_multpl → Yahoo', async () => {
-        const r = await resolvePeRatio(fetchers(), new Set(['pe_multpl']));
+    test('?_fail=pe_multpl,pe_computed → Yahoo', async () => {
+        const r = await resolvePeRatio(fetchers(), new Set(['pe_multpl', 'pe_computed']));
         expect(r.peSource).toBe('yahoo');
         expect(r.messages[0]).toMatch(/injected fault: pe_multpl/);
+    });
+
+    test('multpl behind: computed beats Yahoo while its EPS is current (audit 20 Dec 2026)', async () => {
+        const now = new Date('2026-12-20T17:00:00Z');   // EPS quarter-end 2026-06-30 = 173 days: current
+        const r = await resolvePeRatio(fetchers(), new Set(['pe_multpl']), { now });
+        expect(r).toMatchObject({ peRatio: 26.45, peSource: 'computed', peAsOf: '2026-10-09' });
+    });
+
+    test('EPS too old: Yahoo, dated to the last close (an estimate the tile marks), not the fetch time', async () => {
+        const now = new Date('2026-12-20T17:00:00Z');   // a Sunday: the last close is Friday 18 Dec
+        const r = await resolvePeRatio(fetchers({ computed: async () => ({ ...LEGS, epsDate: '2026-03-31' }) }), new Set(['pe_multpl']), { now });
+        expect(r).toMatchObject({ peSource: 'yahoo', peAsOf: '2026-12-18' });
+        expect(r.peRatio).toBeCloseTo(26.75, 2);
+    });
+
+    test('Yahoo gone and EPS old: the computed P/E still beats nothing', async () => {
+        const now = new Date('2026-12-20T17:00:00Z');
+        const r = await resolvePeRatio(fetchers({ computed: async () => ({ ...LEGS, epsDate: '2026-03-31' }) }), new Set(['pe_multpl', 'pe_yahoo']), { now });
+        expect(r.peSource).toBe('computed');
     });
 
     test('?_fail=pe_multpl,pe_yahoo → computed S&P ÷ EPS, labelled computed, dated by the price', async () => {

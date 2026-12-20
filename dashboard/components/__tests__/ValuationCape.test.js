@@ -26,6 +26,10 @@ describe('Market Valuation row — CAPE fallback is labelled CAPE, never P/E', (
         expect(valuationRow({ peRatio: 25.86, peSource: 'multpl', peRatioAsOf: '2026-10-30' }).metric.stale).toBe(false);
     });
 
+    test('Yahoo\'s SPY P/E × 1.07 is an estimate: the tile says "est." on one line', () => {
+        expect(valuationRow({ peRatio: 23.61, peSource: 'yahoo', peRatioAsOf: '2026-12-18' }).benchmark).toBe('Fair at ~20 · est.');
+    });
+
     test('no P/E at all → "P/E N/A"', () => {
         expect(valuationRow({ peRatio: null }).value).toBe('P/E N/A');
         expect(valuationRow(undefined).value).toBe('P/E N/A');

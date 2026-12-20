@@ -1046,9 +1046,10 @@ Rule: every number has ≥2 independent live sources, then saved copies, then an
   than 3/4/13 days → `staleIfOld` marks it stale. Missing metrics fill from /tmp then KV.
   Faults `gold_api,treasury,pmms,cnbc_cl,cnbc_dxy,dxy_computed,fawaz_bdt,erapi,…`.
 - **fred**: claims/unemployment/curve `fred → hm_treasury → hm_bls → hm_dol → hm_fredcsv`;
-  copper `cg_cnbc → cg_westmetall (LME cash) → cg_fred → …`; P/E `pe_multpl → pe_yahoo`;
-  P/E tier 3 = **computed** (`pe_computed`): CNBC `.SPX` (→ FRED SP500) ÷ multpl EPS (→ saved spEps),
-  tile says "computed"; the old FRED `PE10` CAPE tier was a phantom (no such series) and is gone.
+  copper `cg_cnbc → cg_westmetall (LME cash) → cg_fred → …`; P/E `pe_multpl → pe_computed → pe_yahoo`;
+  P/E **computed** (`pe_computed`): CNBC `.SPX` (→ FRED SP500) ÷ multpl EPS (→ saved spEps),
+  tile says "computed", ahead of Yahoo only while the EPS quarter-end is ≤ 200 days old (else after it); Yahoo
+  (SPY P/E × 1.07) is an estimate: tile "est.", as-of = the last close (20 Dec 2026); the old FRED `PE10` CAPE tier was a phantom (no such series) and is gone.
   multpl is demoted the moment its page date is behind the newest close ≥ 6 h old (the `pe` freshness
   rule); never widen that to a day count: a 5-day leeway froze the tile on 2 Nov (tripwire in peRatio.test.js).
   EPS multpl. **sheets** per field: `sheets_main → sheets_alt → sheets_cboe/vix_cboe →

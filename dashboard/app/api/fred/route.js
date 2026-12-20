@@ -12,7 +12,7 @@ import { resolveBankruptcies } from '../../../lib/bankruptcies';
 import { sahmFromHistory } from '../../../lib/jevInputs';
 import bakedBankruptcies from '../../../lib/data/bankruptciesBaked.json';
 import { cnbcQuotes, cnbcHistory, goldApiSpot, polygonDaily, fredObservations, yahooChart, treasuryYieldCurveCsv, blsSeries, fredGraphCsv, dolWeeklyClaimsXml, westmetallTable } from '../../../lib/sources';
-import { quoteDay, fresher, carried, parseUmich, parseTreasuryReal, UMICH_URL, treasuryRealUrl, realYieldYears } from '../../../lib/origin';
+import { quoteDay, quotePrice, fresher, carried, parseUmich, parseTreasuryReal, UMICH_URL, treasuryRealUrl, realYieldYears } from '../../../lib/origin';
 import { resolveHorseman, buildHorseman, needsRepair, isUpgrade, mergeHorsemenOverBase, overlayLiveExtras, parseTreasuryCsv, parseBlsSeries, parseFredGraphCsv, parseDolClaimsXml } from '../../../lib/horsemen';
 
 // In Next 13.5 the route's default fetchCache is 'only-no-store', which ERRORS
@@ -141,7 +141,7 @@ function copperSources(fredKey, now = new Date()) {
             const [q, hist] = await Promise.all([cnbcQuotes(['@HG.1']), cnbcHistory('@HG.1').catch((e) => { console.warn(`[CNBC history @HG.1] ${e.message}`); return []; })]);
             const cur = q['@HG.1'];
             const last = hist[hist.length - 1];
-            return { current: cur?.price ?? last?.price, currentDate: quoteDay(cur, last), historyAsc: hist };
+            return { current: quotePrice(cur, last), currentDate: quoteDay(cur, last), historyAsc: hist };
         } },
         // LME copper cash-settlement, daily, WITH history (so 1mo/3mo deltas survive a
         // dead CNBC feed — goldapi below is spot-only). $/tonne → $/lb in the parser.
@@ -174,7 +174,7 @@ function goldSources(fredKey, polyKey) {
             const [q, hist] = await Promise.all([cnbcQuotes(['@GC.1']), cnbcHistory('@GC.1').catch((e) => { console.warn(`[CNBC history @GC.1] ${e.message}`); return []; })]);
             const cur = q['@GC.1'];
             const last = hist[hist.length - 1];
-            return { current: cur?.price ?? last?.price, currentDate: quoteDay(cur, last), historyAsc: hist };
+            return { current: quotePrice(cur, last), currentDate: quoteDay(cur, last), historyAsc: hist };
         } },
         { name: 'polygon', freshnessDays: 12, fetch: async () => {
             if (!polyKey) throw new Error('no Polygon key');

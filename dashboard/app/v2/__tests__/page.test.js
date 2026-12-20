@@ -879,6 +879,17 @@ it('only a side feed landing live never stamps the header "Updated" (audit D10)'
     expect(document.querySelector('header').textContent).not.toMatch(/Updated|just now|ago/);
 });
 
+it('a cached last-good answer (_meta.stale) never stamps the header "Updated"', async () => {
+    mockRoutes({
+        '/api/spy': Promise.resolve({ status: 200, json: async () => ({ ...spyPayload, _meta: { source: 'Polygon', stale: true, hasErrors: true } }) }),
+        '/api/market-extra': Promise.resolve({ status: 200, json: async () => ({}) }),
+    });
+    render(<DashboardV2 />);
+    await waitFor(() => expect(screen.getByText('$612.34')).toBeInTheDocument());   // still drawn: only the stamp waits
+    await waitFor(() => expect(screen.getByLabelText('Refresh all data')).not.toBeDisabled());
+    expect(document.querySelector('header').textContent).not.toMatch(/Updated|just now|ago/);
+});
+
 it('the Volatility card reads VIX on its fear zones, with the peak day and how much SPY really moved, and which way', async () => {
     const days = [];
     for (let d = new Date('2026-10-30T12:00:00Z'); days.length < 300; d = new Date(d - 864e5)) if (d.getUTCDay() % 6) days.unshift(d.toISOString().slice(0, 10));

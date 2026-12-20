@@ -3,6 +3,7 @@
  * page already holds, so the bar can never show a number the cards below don't.
  */
 import { savedLabel } from './snapshot';
+import { NYSE_HOLIDAYS } from './marketClock';
 
 const fin = (v) => typeof v === 'number' && Number.isFinite(v);
 
@@ -15,12 +16,14 @@ const fin = (v) => typeof v === 'number' && Number.isFinite(v);
  * move never passes for a live one on Sunday.
  */
 /** Is the last SPY session an ex-dividend day? SPY goes ex on the third Friday of Mar, Jun, Sep and Dec; that Friday's
- *  move is still the one on screen through Monday morning. New York date. */
+ *  move is still the one on screen through Monday morning. When that Friday is an NYSE holiday (Juneteenth 2026, 2027)
+ *  it goes ex on the Thursday before, so the window starts there. New York date. */
 export function exDividendSession(now = new Date()) {
     const [y, m, d] = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(now).split('-').map(Number);
-    const day = new Date(Date.UTC(y, m - 1, d, 12)), back = { 5: 0, 6: 1, 0: 2, 1: 3 }[day.getUTCDay()];
+    const day = new Date(Date.UTC(y, m - 1, d, 12)), back = { 4: -1, 5: 0, 6: 1, 0: 2, 1: 3 }[day.getUTCDay()];
     if (back === undefined) return false;
     const fri = new Date(day - back * 864e5);
+    if (back === -1 && !NYSE_HOLIDAYS[fri.toISOString().slice(0, 10)]) return false;
     return [2, 5, 8, 11].includes(fri.getUTCMonth()) && fri.getUTCDate() >= 15 && fri.getUTCDate() <= 21;
 }
 

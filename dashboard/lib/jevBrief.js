@@ -158,7 +158,7 @@ export function buildState(data) {
     );
 
     // 10. AAII
-    lines.push(`10. AAII bull-bear spread ${fmtPct(data.aaiiDiff)}`);
+    lines.push(`10. AAII bear−bull ${fmtPct(data.aaiiDiff)}`);
 
     return lines.join('\n');
 }

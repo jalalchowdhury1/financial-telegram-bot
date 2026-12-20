@@ -32,7 +32,7 @@ const FETCH_TIMEOUT_MS = 10_000;
  * Fetch one sibling route on the same origin.
  * Returns the parsed JSON body, or null on any failure.
  */
-async function fetchSibling(baseOrigin, path, faults) {
+export async function fetchSibling(baseOrigin, path, faults) {
     const url = `${baseOrigin}${path}`;
     // Append fault params if present
     const qs = [];
@@ -51,7 +51,8 @@ async function fetchSibling(baseOrigin, path, faults) {
             cache: 'no-store',
         });
         if (!res.ok) return null;
-        return res.json();
+        // awaited: the body read stays inside the timer and the catch, so a bad body fails this sibling alone
+        return await res.json();
     } catch {
         return null;
     } finally {

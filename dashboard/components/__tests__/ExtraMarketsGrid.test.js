@@ -12,7 +12,7 @@ describe('Global Markets: each change says which window it covers', () => {
         ['T2Y', '−10bp · Thu'],
         ['MORT30', '+25bp · 1w'],
         ['MTGPMT', '+2.53% · 1w'],
-        ['ZRI', '+0.23% · 1mo'],
+        ['CPI', '+0.23% · 1mo'],
         ['ATNHPI', '+1.87% · 3mo'],
         ['CL', '−0.09% · Sun'],
         ['GOLD', '−1.01% · Fri'],
@@ -22,6 +22,12 @@ describe('Global Markets: each change says which window it covers', () => {
     ])('%s reads %s', (ticker, text) => {
         render(<ExtraMarketsGrid data={live} loading={false} />);
         expect(chg(ticker)).toBe(text);
+    });
+
+    test('rent is labelled what it is: the CPI rent index scaled, not a median or Zillow ZRI', () => {
+        const { container } = render(<ExtraMarketsGrid data={live} loading={false} />);
+        expect(screen.getByText('US Rent · CPI estimate')).toBeInTheDocument();
+        expect(container.textContent).not.toMatch(/ZRI|Median Monthly Rent/);
     });
 
     test('the five once-a-day FX rows say "daily rate", never "live" or a fake +0.00%', () => {

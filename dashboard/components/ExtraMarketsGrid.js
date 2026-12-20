@@ -135,7 +135,7 @@ export default function ExtraMarketsGrid({ data, loading, onRetry }) {
     // ---- LEFT: Real Estate + Rates (7 items) ----
     const left = [
         realEstate?.rentIndex ? {
-            ticker: 'ZRI', name: 'US Median Monthly Rent', markKey: 'rentIndex',
+            ticker: 'CPI', name: 'US Rent · CPI estimate', markKey: 'rentIndex',   // CPI rent index × 4.41 (bot/fetchers.py), not a median or Zillow's ZRI
             data: realEstate.rentIndex, prefix: '$', suffix: '', decimals: 0
         } : null,
         realEstate?.mortgagePayment ? {

@@ -161,9 +161,26 @@ describe('parsers + freshness', () => {
     test('dropPhantomBar: a weekend bar that only repeats Friday goes; a real one stays', () => {
         const fri = [{ date: '2026-10-22', price: 99.47 }, { date: '2026-10-23', price: 103.27 }];
         expect(tiers.dropPhantomBar([...fri, { date: '2026-10-24', price: 103.27 }])).toEqual(fri);
-        expect(tiers.dropPhantomBar([...fri, { date: '2026-10-25', price: 104 }])).toHaveLength(3);
+        expect(tiers.dropPhantomBar([...fri, { date: '2026-10-25', price: 104 }], Date.parse('2026-10-25T23:30:00Z'))).toHaveLength(3);   // Sunday 19:30 ET: reopened
         expect(tiers.dropPhantomBar(fri)).toBe(fri);
         expect(tiers.dropPhantomBar([{ date: '2026-10-21', price: 1 }, { date: '2026-10-22', price: 1 }])).toHaveLength(2); // a flat weekday is real
+    });
+
+    test('dropPhantomBar: any Saturday bar goes, whatever its price, and the move comes from Friday (19 Dec 2026)', () => {
+        const bars = [{ date: '2026-12-17', price: 81.51 }, { date: '2026-12-18', price: 81.25 }];
+        const sat = [...bars, { date: '2026-12-19', price: 81.6 }];
+        const kept = tiers.dropPhantomBar(sat, Date.parse('2026-12-20T15:00:00Z'));
+        expect(kept).toEqual(bars);
+        const m = tiers.seriesMetric(kept);
+        expect(m.current).toBe(81.25);
+        expect(m.dailyChange.value).toBeCloseTo(-0.26, 6);
+        // Sunday: before the 18:00 ET reopen it goes; from 18:00 ET it is the reopen price and stays
+        const sun = [...bars, { date: '2026-12-20', price: 81.7 }];
+        expect(tiers.dropPhantomBar(sun, Date.parse('2026-12-20T22:59:00Z'))).toEqual(bars);   // 17:59 ET
+        expect(tiers.dropPhantomBar(sun, Date.parse('2026-12-20T23:00:00Z'))).toBe(sun);       // 18:00 ET
+        // a weekday NYSE holiday is not dropped for futures (Juneteenth 2026 is a Friday)
+        const jun = [{ date: '2026-06-18', price: 70 }, { date: '2026-06-19', price: 71 }];
+        expect(tiers.dropPhantomBar(jun, Date.parse('2026-06-20T15:00:00Z'))).toBe(jun);
     });
 
     test('Fawaz: a stale date is refused', () => {

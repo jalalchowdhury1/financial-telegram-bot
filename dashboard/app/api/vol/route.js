@@ -32,12 +32,18 @@
  * vol_curvelg (skip the /tmp tier), vol_curvekv (skip the KV tier).
  */
 import { cnbcHistory, cnbcQuotes, polygonDaily, fredObservations, yahooChart } from '../../../lib/sources';
+import { fetchText } from '../../../lib/fetcher';
+import { sessionOf } from '../../../lib/marketClock';
 import { serve, loadLastGood } from '../../../lib/store';
 import { faultsFrom, gate } from '../../../lib/faults';
 import { parseCboeCsv, buildVolMetrics, VOL_PROXIES, resolveVolSeries, volIncompleteTickers } from '../../../lib/vol';
 import { buildTermStructure, buildRegime, vixDay, curveDegraded, saveCurveKV, loadCurveKV, staleCurve, CURVE_MAX_AGE_MS } from '../../../lib/volRegime';
 
 export const fetchCache = 'default-cache';
+// Every source timing out, each series' cascade runs in turn: VIX = CBOE 6 s + CNBC 2x6 s + FRED 3x8 s + Yahoo
+// 3x(8+8) s + retry pauses ~= 93 s (the ETF chains ~87 s, all in parallel), then a KV read for the curve. 30 s
+// would cut that short, so the cap is 120 s (the project default is 300 s).
+export const maxDuration = 120;
 
 const CBOE_URL = (name) => `https://cdn.cboe.com/api/global/us_indices/daily_prices/${name}_History.csv`;
 const FRED_FALLBACK = { VIX: 'VIXCLS', VXN: 'VXNCLS', VIX3M: 'VXVCLS' }; // no VVIX / VIX9D / VIX6M series on FRED
@@ -45,10 +51,12 @@ const INDICES = ['VIX', 'VXN', 'VVIX'];
 const CURVE_ONLY = ['VIX9D', 'VIX3M', 'VIX6M']; // VIX itself comes from INDICES
 const TICKERS = Object.keys(VOL_PROXIES);
 
-async function fetchCboe(name) {
-    const res = await fetch(CBOE_URL(name), { next: { revalidate: 1800 } });
-    if (!res.ok) throw new Error(`CBOE ${name}: HTTP ${res.status}`);
-    const series = parseCboeCsv(await res.text());
+// A stalled CBOE held the whole route (each series tries its sources in turn): fetchText's 6 s race ends it
+// (its error names the URL and HTTP status).
+export async function fetchCboe(name) {
+    // Sessions only: Cboe also dates rows on NYSE holidays (7 in the year to Dec 2026), which skewed every 252-row
+    // window (rank, percentile, the year chart, the 50-day average).
+    const series = parseCboeCsv(await fetchText(CBOE_URL(name), { revalidate: 1800, timeout: 6000 })).filter((p) => sessionOf(p.date));
     if (!series.length) throw new Error(`CBOE ${name}: empty/unparseable CSV`);
     return series;
 }

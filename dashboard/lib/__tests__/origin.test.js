@@ -70,3 +70,17 @@ test('quoteDay: Saturday and Sunday daytime are Friday settle; a Sunday-evening 
     expect(quoteDay(undefined, { date: '2026-12-19' })).toBe('2026-12-18');
     expect(quoteDay(undefined, undefined)).toBe(undefined);
 });
+
+import { quotePrice } from '../origin';
+test('quotePrice: on a weekend the settle in the bars beats CNBC\'s pre-settlement quote (20 Dec 2026)', () => {
+    const fri = { date: '2026-12-18', price: 5.45 };
+    expect(quotePrice({ asOf: '2026-12-20', price: 5.4665, lastTime: '2026-12-20T10:00:00.000-0500' }, fri)).toBe(5.45);
+    expect(quotePrice({ asOf: '2026-12-19', price: 5.4665, lastTime: '2026-12-19T00:00:00.000-0500' }, fri)).toBe(5.45);
+    // bars without that session's settle: the quote stays
+    expect(quotePrice({ asOf: '2026-12-20', price: 5.4665, lastTime: '2026-12-20T10:00:00.000-0500' }, { date: '2026-12-17', price: 5.4 })).toBe(5.4665);
+    // Sunday evening (futures reopened) and weekdays: the quote
+    expect(quotePrice({ asOf: '2026-12-20', price: 5.47, lastTime: '2026-12-20T18:05:00.000-0500' }, fri)).toBe(5.47);
+    expect(quotePrice({ asOf: '2026-12-18', price: 5.46, lastTime: '2026-12-18T15:00:00.000-0500' }, fri)).toBe(5.46);
+    // no quote: the last bar
+    expect(quotePrice(undefined, fri)).toBe(5.45);
+});

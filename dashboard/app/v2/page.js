@@ -320,7 +320,7 @@ function indicatorRows(fred) {
     const cape = !!fred.peIsCape;
     return [
         ...INDICATORS.map((d) => gauge(d, ind[d.key], statusTone(ind[d.key]?.status))),
-        gauge({ key: 'peRatio', markKey: pe.markKey, label: cape ? 'CAPE' : 'P/E', line: cape ? 17 : 20, band: cape ? 13 : 5, low: true, fmt: fixed(1),
+        gauge({ key: 'peRatio', markKey: pe.markKey, label: cape ? 'CAPE' : fred.peSource === 'yahoo' ? 'P/E est.' : 'P/E', line: cape ? 17 : 20, band: cape ? 13 : 5, low: true, fmt: fixed(1),
             ticks: cape ? [[17, 'Avg'], [30, 'Rich']] : [[20, 'Fair'], [25, 'Rich']],
             rule: cape ? 'Avg ~17 · Tight > 30' : 'Fair ~20 · Tight > 25', tip: pe.tooltip }, pe.metric, statusTone(pe.status)),
     ];
