@@ -422,10 +422,11 @@ export default function Dashboard() {
                     </button>
                 </div>
                 {/* 🕰️ NYSE open/closed + countdown, computed on the device */}
-                <div className="mkt-clock-row"><ErrorBoundary><MarketClock /></ErrorBoundary></div>
-                {fred?._meta?.fetchedAt && (
-                    <ErrorBoundary resetKey={refreshTick}><EconChecked fred={fred} /></ErrorBoundary>
-                )}
+                <div className="mkt-clock-row"><ErrorBoundary><MarketClock /></ErrorBoundary>
+                    {fred?._meta?.fetchedAt && (
+                        <ErrorBoundary resetKey={refreshTick}><EconChecked fred={fred} /></ErrorBoundary>
+                    )}
+                </div>
             </header>
 
             {/* 👋 SINCE LAST VISIT — what changed since the numbers you last saw (≥ 1 h ago) */}
@@ -735,17 +736,6 @@ export default function Dashboard() {
                     <ErrorBoundary resetKey={refreshTick}><PolymarketTable refreshKey={refreshTick} bust={bustKey} short /></ErrorBoundary>
                 </div>
 
-                {/* FINANCIAL DASHBOARD HISTORY LINK */}
-                <div style={{ gridColumn: '1 / -1', textAlign: 'center', marginTop: '1rem' }}>
-                    <a
-                        href="https://docs.google.com/spreadsheets/d/1lA-_yjLMc3qDTt9sogSPQrCohNULIk5wwJYfb5wIHfc/edit?gid=0#gid=0"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        style={{ color: 'var(--text-muted)', fontSize: '0.75rem', textDecoration: 'none', opacity: 0.5 }}
-                    >
-                        Financial Dashboard History
-                    </a>
-                </div>
             </div>
 
             {/* 🧭 Jump menu — floating, appears once you scroll past the first screen */}
@@ -766,10 +756,16 @@ export default function Dashboard() {
             <ErrorBoundary resetKey={refreshTick}><BackPill /></ErrorBoundary>
 
             {/* FOOTER */}
-            <footer className="dashboard-footer" style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 16, whiteSpace: 'nowrap', overflowX: 'auto' }}>
-                <p style={{ margin: 0 }}>Jalal's Financial Dashboard v7.0</p>
-                {process.env.NEXT_PUBLIC_BUILD_TIME && (
-                    <p style={{ fontSize: '0.7rem', opacity: 0.6, margin: 0 }} suppressHydrationWarning>
+            <footer className="dashboard-footer">
+                {systemStatus && (
+                    <ErrorBoundary resetKey={refreshTick}><StatusLine bodies={systemStatus}
+                        saved={{ spy: saved('spy'), fred: saved('fred'), fg: saved('fg'), sheets: saved('sheets'), extra: saved('extra') }} /></ErrorBoundary>
+                )}
+                <div className="dashboard-footer-links">
+                    <a href="https://docs.google.com/spreadsheets/d/1lA-_yjLMc3qDTt9sogSPQrCohNULIk5wwJYfb5wIHfc/edit?gid=0#gid=0" target="_blank" rel="noopener noreferrer">History sheet</a>
+                    <p style={{ margin: 0 }}>v7.0</p>
+                    {process.env.NEXT_PUBLIC_BUILD_TIME && (
+                    <p style={{ fontSize: '0.7rem', margin: 0 }} suppressHydrationWarning>
                         {/* Pinned to New York time: the server renders in UTC and the browser in local
                             time, so an unpinned format never matched and every load threw React #425
                             (hydration text mismatch) from Feb to Sep 2026. Still never equal for sure
@@ -777,8 +773,9 @@ export default function Dashboard() {
                             the HTML and the JS can hold stamps a minute apart, and Safari writes "… at 08:20 PM". */}
                         Deployed: {new Date(process.env.NEXT_PUBLIC_BUILD_TIME).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'America/New_York' })} ET
                     </p>
-                )}
-                <Owner />
+                    )}
+                    <Owner />
+                </div>
             </footer>
 
             {/* SYSTEM ERROR LOGS */}
@@ -806,11 +803,6 @@ export default function Dashboard() {
                 </div>
             )}
 
-            {/* SYSTEM STATUS BAR — one line; a degraded feed is an amber chip that jumps to its card */}
-            {systemStatus && (
-                <ErrorBoundary resetKey={refreshTick}><StatusLine bodies={systemStatus}
-                    saved={{ spy: saved('spy'), fred: saved('fred'), fg: saved('fg'), sheets: saved('sheets'), extra: saved('extra') }} /></ErrorBoundary>
-            )}
         </div>
         </MarkProvider>
     );

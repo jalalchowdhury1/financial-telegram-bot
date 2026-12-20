@@ -3195,3 +3195,15 @@ html:not(:has(.jump-fab)) .back-pill {
 .jev-record-note::first-letter { text-transform: uppercase; }
 
 .jev-modal-weak { margin: 0 0 8px; font-size: 12px; color: var(--yellow, #e0b040); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* One row, never a lone line (his 19 Dec 2026): the classic footer holds the feeds line and the links together,
+   and "Econ checked" sits beside the market clock. A phone scrolls the footer sideways. */
+.dashboard-footer { display: flex; align-items: center; justify-content: space-between; gap: 28px; white-space: nowrap; overflow-x: auto; scrollbar-width: none; text-align: left; }
+.dashboard-footer::-webkit-scrollbar { display: none; }
+.dashboard-footer .system-status-bar { padding: 0; overflow: visible; flex: none; }
+.dashboard-footer-links { display: flex; align-items: center; gap: 16px; flex: none; margin-left: auto; }
+.dashboard-footer-links a { color: inherit; text-decoration: none; }
+.dashboard-footer-links a:hover { color: var(--text-primary, #fff); }
+.dashboard-header .mkt-clock-row { align-items: center; column-gap: 12px; }
+.dashboard-header .mkt-clock-row .data-asof { margin-top: 0 !important; }
+.dashboard-header .mkt-clock-row .data-asof-newest { flex-basis: 100%; text-align: center; }
