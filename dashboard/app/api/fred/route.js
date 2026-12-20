@@ -12,6 +12,7 @@ import { resolveBankruptcies } from '../../../lib/bankruptcies';
 import { sahmFromHistory } from '../../../lib/jevInputs';
 import bakedBankruptcies from '../../../lib/data/bankruptciesBaked.json';
 import { cnbcQuotes, cnbcHistory, goldApiSpot, polygonDaily, fredObservations, yahooChart, treasuryYieldCurveCsv, blsSeries, fredGraphCsv, dolWeeklyClaimsXml, westmetallTable } from '../../../lib/sources';
+import { fresher, umichSentiment, treasuryReal10y } from '../../../lib/origin';
 import { resolveHorseman, buildHorseman, needsRepair, isUpgrade, mergeHorsemenOverBase, overlayLiveExtras, parseTreasuryCsv, parseBlsSeries, parseFredGraphCsv, parseDolClaimsXml } from '../../../lib/horsemen';
 
 // In Next 13.5 the route's default fetchCache is 'only-no-store', which ERRORS
@@ -656,6 +657,14 @@ export async function GET(request) {
             if (s.status === 'rejected' || !s.value?.length) failed.push(s.id);
         }
         if (keyMissing) failed.push(...FRED_REQUESTS.map(([id]) => id));
+
+        // The origin publishers post before FRED does (lib/origin.js): UMich's current month, Treasury's last close.
+        // Only over a FRED series that loaded, only rows newer than its newest; a failed origin read changes nothing.
+        if (!faults.has('fred')) {
+            const [um, tr] = await Promise.all([budget.race(umichSentiment().catch(() => []), []), budget.race(treasuryReal10y(now.getUTCFullYear()).catch(() => []), [])]);
+            if (series.UMCSENT.length) series.UMCSENT = fresher(series.UMCSENT, um);
+            if (series.DFII10.length) series.DFII10 = fresher(series.DFII10, tr);
+        }
 
         const messages = [`Loaded ${FRED_REQUESTS.length - failed.length}/${FRED_REQUESTS.length} series`];
         if (keyMissing) messages.push('FRED_API_KEY not configured — using independent Horsemen sources only');
