@@ -762,7 +762,7 @@ export default function Dashboard() {
                         saved={{ spy: saved('spy'), fred: saved('fred'), fg: saved('fg'), sheets: saved('sheets'), extra: saved('extra') }} /></ErrorBoundary>
                 )}
                 <div className="dashboard-footer-links">
-                    <a href="https://docs.google.com/spreadsheets/d/1lA-_yjLMc3qDTt9sogSPQrCohNULIk5wwJYfb5wIHfc/edit?gid=0#gid=0" target="_blank" rel="noopener noreferrer">History sheet</a>
+                    <a href="https://docs.google.com/spreadsheets/d/1lA-_yjLMc3qDTt9sogSPQrCohNULIk5wwJYfb5wIHfc/edit?gid=0#gid=0" target="_blank" rel="noopener noreferrer">History</a>
                     <p style={{ margin: 0 }}>v7.0</p>
                     {process.env.NEXT_PUBLIC_BUILD_TIME && (
                     <p style={{ fontSize: '0.7rem', margin: 0 }} suppressHydrationWarning>
@@ -771,7 +771,7 @@ export default function Dashboard() {
                             (hydration text mismatch) from Feb to Sep 2026. Still never equal for sure
                             (React #418 on every load, 25 Oct): Vercel's build reads next.config twice, so
                             the HTML and the JS can hold stamps a minute apart, and Safari writes "… at 08:20 PM". */}
-                        Deployed: {new Date(process.env.NEXT_PUBLIC_BUILD_TIME).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'America/New_York' })} ET
+                        Deployed {new Date(process.env.NEXT_PUBLIC_BUILD_TIME).toLocaleDateString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'America/New_York' })} ET
                     </p>
                     )}
                     <Owner />
