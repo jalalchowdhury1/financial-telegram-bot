@@ -75,6 +75,8 @@ Browser ─▶ Vercel (Next.js /dashboard) ─▶ /api/* route ─┬─▶ API 
 
 **SPY move on a dividend day (19 Dec 2026).** The sheet's SPY move (Google) includes the dividend on the 4 ex-dividend days a year (18 Dec: sheet +1.48%, SPY's closes +1.15%, index +1.46%). `priceMove` in `dashboard/lib/glance.js` hands the move to the SPY card's own closes when the sheet is 0.2 to 0.5 point above a healthy card, so the move matches the price beside it on both views. Copper and gold: a weekend quote stamp is shown as Friday's session (`sessionDay` in `/api/fred`).
 
+**No lone lines (his 19 Dec 2026).** A short piece of information never gets a row of its own. /v2 footer = `.v2-foot-row` (feeds left, links + i right). Classic footer = `.dashboard-footer` (feeds left; History, version, deploy time, i right) and "Econ checked" sits in `.mkt-clock-row` beside the market clock. Rows scroll sideways on a phone, never wrap.
+
 **Owner card (his 19 Dec 2026).** A faint `i` in both footers (`dashboard/components/Owner.js`) shows the owner by NAME ONLY and a "Request contact" box. `POST /api/contact` (`dashboard/lib/contact.js`) keeps each request in KV list `contact:requests` and mails it to `OWNER_EMAIL` through Resend once `RESEND_API_KEY` is set on Vercel (neither set yet on 19 Dec: requests are kept, nobody is told). His address never goes on a page or in this PUBLIC repo. Limits: 3 a day per visitor, 40 a day in all. Algos carries the same files.
 
 ## 2. Deploying the Lambda (read before any backend change)
