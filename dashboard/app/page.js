@@ -765,10 +765,10 @@ export default function Dashboard() {
             <ErrorBoundary resetKey={refreshTick}><BackPill /></ErrorBoundary>
 
             {/* FOOTER */}
-            <footer className="dashboard-footer">
-                <p>Jalal's Financial Dashboard v7.0</p>
+            <footer className="dashboard-footer" style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 16, whiteSpace: 'nowrap', overflowX: 'auto' }}>
+                <p style={{ margin: 0 }}>Jalal's Financial Dashboard v7.0</p>
                 {process.env.NEXT_PUBLIC_BUILD_TIME && (
-                    <p style={{ fontSize: '0.7rem', opacity: 0.6, marginTop: '4px' }} suppressHydrationWarning>
+                    <p style={{ fontSize: '0.7rem', opacity: 0.6, margin: 0 }} suppressHydrationWarning>
                         {/* Pinned to New York time: the server renders in UTC and the browser in local
                             time, so an unpinned format never matched and every load threw React #425
                             (hydration text mismatch) from Feb to Sep 2026. Still never equal for sure

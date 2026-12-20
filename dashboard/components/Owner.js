@@ -1,7 +1,7 @@
 'use client';
 /**
  * A faint "i" (his 19 Dec 2026): who owns this site, by name only, and a box where a visitor leaves their email (POST /api/contact).
- * The owner's address is never on the page. Inline styles: the same file serves Algos and the finance dashboard.
+ * The owner's address is never on the page. Inline styles: the same file serves Algos and the finance dashboard. It sits at the end of the footer's one row, never on a line of its own.
  */
 import { useState } from 'react';
 
@@ -19,7 +19,7 @@ export default function Owner() {
         } catch { setSt('down'); }
     };
     return (
-        <div className="own" style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 14, fontSize: 12.5, color: dim, whiteSpace: 'nowrap', overflowX: 'auto' }}>
+        <div className="own" style={{ display: 'flex', flex: 'none', alignItems: 'center', gap: 10, fontSize: 12.5, color: dim, whiteSpace: 'nowrap' }}>
             <button type="button" aria-label="Who owns this site" aria-expanded={open} onClick={() => setOpen(!open)}
                 style={{ flex: 'none', width: 18, height: 18, padding: 0, borderRadius: 999, border: `1px solid ${dim}`, background: 'transparent', color: dim, font: 'italic 600 11px Georgia, serif', cursor: 'pointer', opacity: open ? 1 : .45 }}>i</button>
             {open && (st === 'ok' ? <span>{SAY.ok}</span> : (

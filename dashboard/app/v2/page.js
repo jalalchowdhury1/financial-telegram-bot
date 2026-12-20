@@ -1531,18 +1531,20 @@ export default function DashboardV2() {
                 </main>
 
                 <footer className="v2-foot">
+                    <div className="v2-foot-row">
                     {f.systemStatus && (
                         <ErrorBoundary resetKey={refreshTick}><StatusLine bodies={f.systemStatus}
                             saved={{ spy: saved('spy'), fred: saved('fred'), fg: saved('fg'), sheets: saved('sheets'), extra: saved('extra') }} /></ErrorBoundary>
                     )}
-                    {f.apiErrors.length > 0 && (
-                        <div className="v2-errors" role="status">{f.apiErrors.map((e, i) => <div key={i}>{e}</div>)}</div>
-                    )}
                     <div className="v2-foot-links">
                         <a href="/">Classic view</a>
                         <a href="https://docs.google.com/spreadsheets/d/1lA-_yjLMc3qDTt9sogSPQrCohNULIk5wwJYfb5wIHfc/edit?gid=0#gid=0" target="_blank" rel="noopener noreferrer">History sheet</a>
+                        <Owner />
                     </div>
-                    <Owner />
+                    </div>
+                    {f.apiErrors.length > 0 && (
+                        <div className="v2-errors" role="status">{f.apiErrors.map((e, i) => <div key={i}>{e}</div>)}</div>
+                    )}
                 </footer>
 
                 <ErrorBoundary resetKey={refreshTick}><MarksSheet values={marks} /></ErrorBoundary>
