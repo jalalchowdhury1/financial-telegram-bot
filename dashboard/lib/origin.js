@@ -46,3 +46,14 @@ export function realYieldYears(now = new Date()) {
     const [y, m, d] = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(now).split('-').map(Number);
     return m === 1 && d <= 7 ? [y, y - 1] : [y];
 }
+
+/** A CNBC metals quote's day. Saturday, and Sunday before the 18:00 ET reopen, are Friday's settle (CNBC stamps them
+ *  with the weekend date and Friday's change, so the "zero change" oil rule misses them: seen live 19 Dec 2026). A
+ *  Sunday-evening futures price is a new price and keeps its own stamp (red team 19 Dec 2026). */
+export const quoteDay = (cur, last) => {
+    const d = cur?.asOf ?? last?.date;
+    if (typeof d !== 'string' || !/^\d{4}-\d\d-\d\d$/.test(d)) return d;
+    const wd = new Date(`${d}T12:00:00Z`).getUTCDay(), evening = wd === 0 && +(cur?.lastTime || '').slice(11, 13) >= 18;
+    if ((wd !== 6 && wd !== 0) || evening) return d;
+    return cur?.settleDate && cur.settleDate < d ? cur.settleDate : new Date(Date.parse(`${d}T12:00:00Z`) - (wd === 6 ? 1 : 2) * 864e5).toISOString().slice(0, 10);
+};

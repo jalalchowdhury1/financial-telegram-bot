@@ -12,8 +12,7 @@ import { resolveBankruptcies } from '../../../lib/bankruptcies';
 import { sahmFromHistory } from '../../../lib/jevInputs';
 import bakedBankruptcies from '../../../lib/data/bankruptciesBaked.json';
 import { cnbcQuotes, cnbcHistory, goldApiSpot, polygonDaily, fredObservations, yahooChart, treasuryYieldCurveCsv, blsSeries, fredGraphCsv, dolWeeklyClaimsXml, westmetallTable } from '../../../lib/sources';
-import { fresher, carried, parseUmich, parseTreasuryReal, UMICH_URL, treasuryRealUrl, realYieldYears } from '../../../lib/origin';
-import { sessionOf } from '../../../lib/marketClock';
+import { quoteDay, fresher, carried, parseUmich, parseTreasuryReal, UMICH_URL, treasuryRealUrl, realYieldYears } from '../../../lib/origin';
 import { resolveHorseman, buildHorseman, needsRepair, isUpgrade, mergeHorsemenOverBase, overlayLiveExtras, parseTreasuryCsv, parseBlsSeries, parseFredGraphCsv, parseDolClaimsXml } from '../../../lib/horsemen';
 
 // In Next 13.5 the route's default fetchCache is 'only-no-store', which ERRORS
@@ -135,11 +134,6 @@ const westmetallCopper = (now) =>
 
 // A "source" knows its fault name, how stale its newest point may be, and how to
 // fetch { current, currentDate, historyAsc:[{date,price}] } in the canonical unit.
-/** A CNBC quote's day, by the house rule (AGENTS "Weekend oil keeps Friday's move", lib/marketExtraTiers.js): a weekend
- *  stamp with a zero change is Friday's settle and takes its settle date; a Sunday-evening futures price is a new
- *  price and keeps its own stamp (red team 19 Dec 2026: a blanket "weekend = Friday" re-dated those too). */
-const quoteDay = (cur, last) => (cur?.settleDate && cur.change === 0 && !sessionOf(cur.asOf) ? cur.settleDate : cur?.asOf ?? last?.date);
-
 function copperSources(fredKey, now = new Date()) {
     return [
         { name: 'cnbc', freshnessDays: 7, fetch: async () => {

@@ -59,3 +59,14 @@ test('realYieldYears: New York year; last year too in the first week of January'
 test('Treasury real curve keeps a negative yield and skips an N/A cell', () => {
     expect(parseTreasuryReal('Date,"5 YR","7 YR","10 YR"\n01/05/2021,-1.5,-1.2,-0.5\n01/04/2021,-1.5,-1.2,N/A\n')).toEqual([{ date: '2021-01-05', value: -0.5 }]);
 });
+
+import { quoteDay } from '../origin';
+test('quoteDay: Saturday and Sunday daytime are Friday settle; a Sunday-evening price and a weekday keep their date', () => {
+    expect(quoteDay({ asOf: '2026-12-19', change: 0.05, lastTime: '2026-12-19T00:00:00.000-0500' })).toBe('2026-12-18');
+    expect(quoteDay({ asOf: '2026-12-20', lastTime: '2026-12-20T10:00:00.000-0500' })).toBe('2026-12-18');
+    expect(quoteDay({ asOf: '2026-12-20', lastTime: '2026-12-20T18:05:00.000-0500' })).toBe('2026-12-20');
+    expect(quoteDay({ asOf: '2026-12-26', settleDate: '2026-12-24' })).toBe('2026-12-24');   // Friday was Christmas: the settle date wins
+    expect(quoteDay({ asOf: '2026-12-17' })).toBe('2026-12-17');
+    expect(quoteDay(undefined, { date: '2026-12-19' })).toBe('2026-12-18');
+    expect(quoteDay(undefined, undefined)).toBe(undefined);
+});
