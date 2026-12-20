@@ -1,5 +1,5 @@
 /** @jest-environment node */
-import { okEmail, contact } from '../contact';
+import { okEmail, contact, ipKey } from '../contact';
 
 const env = { ...process.env };
 let calls;
@@ -37,4 +37,29 @@ test('with a mail key the owner is mailed, reply-to the visitor', async () => {
     expect(await contact({ email: 'a@b.co', ip: '1', site: 'S' })).toBe(200);
     const mail = JSON.parse(calls.find(([u]) => u.includes('api.resend.com'))[1].body);
     expect(mail).toMatchObject({ to: ['owner@test.example'], reply_to: 'a@b.co', subject: 'Contact request · S' });
+});
+
+// Red team 19 Dec 2026: one IP sending 40 posts used up the shared day cap and shut the box for everyone.
+test('a refused visitor never touches the shared day count; the day cap itself still refuses', async () => {
+    global.fetch = kv([4]);                                   // this visitor's 4th today
+    expect(await contact({ email: 'a@b.co', ip: '1.2.3.4', site: 'S' })).toBe(429);
+    expect(calls.filter(([u]) => u.includes('/incr/')).map(([u]) => decodeURIComponent(u))).toEqual([expect.stringContaining('contact:ip:')]);
+    calls = []; global.fetch = kv([1, 41]);                   // a fresh visitor, the day's 41st
+    expect(await contact({ email: 'a@b.co', ip: '5.6.7.8', site: 'S' })).toBe(429);
+    expect(calls.some(([u]) => u.includes('/lpush/'))).toBe(false);
+});
+
+test('every count refreshes its TTL, the list is trimmed, and an IPv6 visitor is one /64', async () => {
+    global.fetch = kv([2, 7]);
+    expect(await contact({ email: 'a@b.co', ip: '2001:db8:1:2:aaaa:bbbb:cccc:dddd', site: 'S' })).toBe(200);
+    const urls = calls.map(([u]) => decodeURIComponent(u));
+    expect(urls.filter((u) => u.includes('/expire/')).length).toBe(2);
+    expect(urls.some((u) => u.includes('/ltrim/contact:requests/0/999'))).toBe(true);
+    expect(urls.some((u) => u.includes('contact:ip:') && u.includes(':2001:db8:1:2') && !u.includes('aaaa'))).toBe(true);
+    expect(ipKey('1.2.3.4')).toBe('1.2.3.4');
+});
+
+test('okEmail refuses control and invisible characters, and takes a punycode domain', () => {
+    for (const bad of ['a\u0000b@c.com', 'a\u0007@b.com', '\u202eabc@b.com', 'x\u200b@b.com', 'a@b.com\nBcc: x@y.com']) expect(okEmail(bad)).toBe(false);
+    expect(okEmail('a@x.xn--p1ai')).toBe(true);
 });

@@ -2429,3 +2429,13 @@ and only while one of his questions is out (2 s for a minute, then 5 s, gives up
 `{wake: true}` (once per 20 min) so the Mac's session is ready; "–" minimises and the panel pops back with the answer; × stays
 closed and the dot goes solid; the status line counts seconds; a reload keeps waiting. v1 (`/`) has no Ask.
 **Width (his 12 Dec "I should be able to change the size ... automatically adjust ... especially a table").** The panel left edge drags (340 to 900 px, kept in localStorage `algos:ask:w`; double-click resets to 400); an answer whose table is wider than the panel grows the panel to fit (not saved). On a wide screen the page moves aside instead of lying under the panel: `Ask.js` sets `--ak-push` on `<html>` = min(panel width, viewport − 1100), and `.v2 { margin-right: var(--ak-push) }` (the page always keeps 1100 px; below that the panel overlays). Phones: full sheet, no drag.
+
+## Owner card hardening (red team 19 Dec 2026)
+- `/api/contact` counts the visitor (IPv4, or IPv6 /64) BEFORE the shared day count: a refused request never uses up the 40. Both counts refresh their TTL on every hit; the list is trimmed to 1,000.
+- It takes only `application/json` from this site (`Sec-Fetch-Site` same-origin when the browser sends it): 415 otherwise.
+- The hidden box is `hp_note`, `display:none` (a box named `company` gets filled by autofill). The page says "Received", never "Sent": nothing mails the owner until `RESEND_API_KEY` + `OWNER_EMAIL` are set (OWNER_EMAIL must be the Resend account address until a domain is verified; a reply shows the owner address).
+- Read the requests: Upstash REST `LRANGE contact:requests 0 20` with the project KV token. Nothing reads them on a schedule yet.
+- The opened card is `position: fixed` above the bottom-right corner, never inside the footer scrolling row; Escape or a tap outside closes it.
+- Origin overlay (lib/origin.js): starts beside the FRED loop with its own 7 s cap, parse-checked, fault switches `?_fail=umich` / `treasury_real`; an origin outage carries the last good build's newer row (`carried`), never steps back; `_meta.messages` names the source; first week of January reads last year's Treasury file too.
+- SPY day move (`priceMove`): the card's own move wins ONLY on an ex-dividend session (third Friday of Mar/Jun/Sep/Dec through Monday), gap 0.20–0.50, card live and not a saved copy. CNBC copper/gold dates follow the "weekend oil" rule (`quoteDay`): zero-change weekend stamp = settle date, a Sunday-evening price keeps its stamp.
+- Footers: under 1100 px the links come first; classic footer keeps 60 px clear of the round menu button; `.econ-line` wraps last in the clock row.

@@ -12,7 +12,8 @@ import { resolveBankruptcies } from '../../../lib/bankruptcies';
 import { sahmFromHistory } from '../../../lib/jevInputs';
 import bakedBankruptcies from '../../../lib/data/bankruptciesBaked.json';
 import { cnbcQuotes, cnbcHistory, goldApiSpot, polygonDaily, fredObservations, yahooChart, treasuryYieldCurveCsv, blsSeries, fredGraphCsv, dolWeeklyClaimsXml, westmetallTable } from '../../../lib/sources';
-import { fresher, umichSentiment, treasuryReal10y } from '../../../lib/origin';
+import { fresher, carried, parseUmich, parseTreasuryReal, UMICH_URL, treasuryRealUrl, realYieldYears } from '../../../lib/origin';
+import { sessionOf } from '../../../lib/marketClock';
 import { resolveHorseman, buildHorseman, needsRepair, isUpgrade, mergeHorsemenOverBase, overlayLiveExtras, parseTreasuryCsv, parseBlsSeries, parseFredGraphCsv, parseDolClaimsXml } from '../../../lib/horsemen';
 
 // In Next 13.5 the route's default fetchCache is 'only-no-store', which ERRORS
@@ -134,11 +135,10 @@ const westmetallCopper = (now) =>
 
 // A "source" knows its fault name, how stale its newest point may be, and how to
 // fetch { current, currentDate, historyAsc:[{date,price}] } in the canonical unit.
-/** A weekend quote stamp is Friday's session (stale-stats audit 19 Dec 2026: copper/gold read "Sat 19 Dec"). Anything else passes through. */
-const sessionDay = (d) => {
-    const m = /^(\d{4}-\d\d-\d\d)/.exec(typeof d === 'string' ? d : ''), wd = m ? new Date(`${m[1]}T12:00:00Z`).getUTCDay() : -1;
-    return wd === 6 || wd === 0 ? new Date(Date.parse(`${m[1]}T12:00:00Z`) - (wd === 6 ? 1 : 2) * 864e5).toISOString().slice(0, 10) : d;
-};
+/** A CNBC quote's day, by the house rule (AGENTS "Weekend oil keeps Friday's move", lib/marketExtraTiers.js): a weekend
+ *  stamp with a zero change is Friday's settle and takes its settle date; a Sunday-evening futures price is a new
+ *  price and keeps its own stamp (red team 19 Dec 2026: a blanket "weekend = Friday" re-dated those too). */
+const quoteDay = (cur, last) => (cur?.settleDate && cur.change === 0 && !sessionOf(cur.asOf) ? cur.settleDate : cur?.asOf ?? last?.date);
 
 function copperSources(fredKey, now = new Date()) {
     return [
@@ -147,7 +147,7 @@ function copperSources(fredKey, now = new Date()) {
             const [q, hist] = await Promise.all([cnbcQuotes(['@HG.1']), cnbcHistory('@HG.1').catch((e) => { console.warn(`[CNBC history @HG.1] ${e.message}`); return []; })]);
             const cur = q['@HG.1'];
             const last = hist[hist.length - 1];
-            return { current: cur?.price ?? last?.price, currentDate: sessionDay(cur?.asOf ?? last?.date), historyAsc: hist };
+            return { current: cur?.price ?? last?.price, currentDate: quoteDay(cur, last), historyAsc: hist };
         } },
         // LME copper cash-settlement, daily, WITH history (so 1mo/3mo deltas survive a
         // dead CNBC feed — goldapi below is spot-only). $/tonne → $/lb in the parser.
@@ -180,7 +180,7 @@ function goldSources(fredKey, polyKey) {
             const [q, hist] = await Promise.all([cnbcQuotes(['@GC.1']), cnbcHistory('@GC.1').catch((e) => { console.warn(`[CNBC history @GC.1] ${e.message}`); return []; })]);
             const cur = q['@GC.1'];
             const last = hist[hist.length - 1];
-            return { current: cur?.price ?? last?.price, currentDate: sessionDay(cur?.asOf ?? last?.date), historyAsc: hist };
+            return { current: cur?.price ?? last?.price, currentDate: quoteDay(cur, last), historyAsc: hist };
         } },
         { name: 'polygon', freshnessDays: 12, fetch: async () => {
             if (!polyKey) throw new Error('no Polygon key');
@@ -640,6 +640,14 @@ export async function GET(request) {
         // cold cache. Cache hits resolve instantly.
         const BATCH_SIZE = 4;
         const STAGGER_MS = 150;
+        // Started now, read after the FRED loop: the two origin files load beside FRED and never hold the later tiers
+        // back. Each has its own 6 s deadline, a parse check (a 200 junk page gets one uncached retry) and a fault switch.
+        const originRead = (name, key, url, parse) => (faults.has(name) ? Promise.resolve([]) : cachedText(key, url, 6000, (t) => parse(t).length > 0).then(parse).catch(() => []));
+        const originCap = makeBudget(7000, { minMs: 0 });   // its own cap: a hung origin never eats the route's shared budget
+        const originP = keyMissing || faults.has('fred') ? Promise.resolve([[], []]) : Promise.all([
+            originRead('umich', 'umich-ics', UMICH_URL, parseUmich),
+            Promise.all(realYieldYears(now).map((y) => originRead('treasury_real', `treasury-real-${y}`, treasuryRealUrl(y), parseTreasuryReal))).then((a) => a.flat()),
+        ]);
         const settled = [];
         const seriesBudget = makeBudget(FRED_SERIES_CAP_MS, { minMs: 0 });
         // No key → don't fire 17 doomed requests; mark them all failed and go
@@ -665,14 +673,20 @@ export async function GET(request) {
         if (keyMissing) failed.push(...FRED_REQUESTS.map(([id]) => id));
 
         // The origin publishers post before FRED does (lib/origin.js): UMich's current month, Treasury's last close.
-        // Only over a FRED series that loaded, only rows newer than its newest; a failed origin read changes nothing.
-        if (!faults.has('fred')) {
-            const [um, tr] = await Promise.all([budget.race(umichSentiment().catch(() => []), []), budget.race(treasuryReal10y(now.getUTCFullYear()).catch(() => []), [])]);
-            if (series.UMCSENT.length) series.UMCSENT = fresher(series.UMCSENT, um);
-            if (series.DFII10.length) series.DFII10 = fresher(series.DFII10, tr);
-        }
+        // Only over a FRED series that loaded, only rows newer than its newest. A failed origin read keeps the row the
+        // last good build served, so the card never steps back; FRED alone is the floor.
+        const [um, tr] = await originCap.race(originP, [[], []]);
+        const lgInd = (um.length && tr.length) || faults.size ? null : loadLastGood('fred', 7 * 864e5)?.data?.indicators;
+        const before = [series.UMCSENT[0]?.date, series.DFII10[0]?.date];
+        if (series.UMCSENT.length) series.UMCSENT = um.length ? fresher(series.UMCSENT, um) : carried(series.UMCSENT, lgInd?.sentiment);
+        if (series.DFII10.length) series.DFII10 = tr.length ? fresher(series.DFII10, tr) : carried(series.DFII10, lgInd?.realYields);
+        const originNotes = [
+            series.UMCSENT[0]?.date !== before[0] && `Sentiment: ${um.length ? 'UMich' : 'last good build'} ${series.UMCSENT[0].date} (ahead of FRED)`,
+            series.DFII10[0]?.date !== before[1] && `Real yield: ${tr.length ? 'Treasury' : 'last good build'} ${series.DFII10[0].date} (ahead of FRED)`,
+        ].filter(Boolean);
 
         const messages = [`Loaded ${FRED_REQUESTS.length - failed.length}/${FRED_REQUESTS.length} series`];
+        messages.push(...originNotes);
         if (keyMissing) messages.push('FRED_API_KEY not configured — using independent Horsemen sources only');
         for (const s of settled) {
             if (s.status === 'rejected') messages.push(`Series failed: ${maskKey(s.reason?.message || s.id)}`);

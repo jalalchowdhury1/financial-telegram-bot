@@ -14,17 +14,29 @@ const fin = (v) => typeof v === 'number' && Number.isFinite(v);
  * `when` = the page's spyWhen (the SPY card's badge): shown unless it is "today", so a Friday
  * move never passes for a live one on Sunday.
  */
+/** Is the last SPY session an ex-dividend day? SPY goes ex on the third Friday of Mar, Jun, Sep and Dec; that Friday's
+ *  move is still the one on screen through Monday morning. New York date. */
+export function exDividendSession(now = new Date()) {
+    const [y, m, d] = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(now).split('-').map(Number);
+    const day = new Date(Date.UTC(y, m - 1, d, 12)), back = { 5: 0, 6: 1, 0: 2, 1: 3 }[day.getUTCDay()];
+    if (back === undefined) return false;
+    const fri = new Date(day - back * 864e5);
+    return [2, 5, 8, 11].includes(fri.getUTCMonth()) && fri.getUTCDate() >= 15 && fri.getUTCDate() <= 21;
+}
+
 /**
- * The day move every screen shows beside SPY's price. The sheet's number comes from Google, which folds a
- * dividend into the move on the 4 ex-dividend days a year (18 Dec 2026: sheet +1.48%, SPY's own closes +1.15%).
- * A dividend only ever lifts the sheet's number, by about 0.3 point: when the sheet is 0.2 to 0.5 above a healthy
- * SPY card, the card's own closes win, so the move matches the price next to it. Any other gap (a card a few
- * minutes behind a fast market) passes through untouched.
+ * The day move every screen shows beside SPY's price. The sheet's number comes from Google, which folds a dividend
+ * into the move on the 4 ex-dividend days a year (18 Dec 2026: sheet +1.48%, SPY's own closes +1.15%, index +1.46%).
+ * ONLY around such a day (exDividendSession), when the sheet is 0.2 to 0.5 point above a live, healthy SPY card, the
+ * card's own price move wins, so the move matches the price next to it. Every other day, and whenever the card is a
+ * saved copy or a stale one, the move passes through untouched (red team 19 Dec: the gap alone also fires on a
+ * card a few minutes behind a rally, and on yesterday's saved card).
  */
-export function priceMove(spy, move) {
-    const m = parseFloat(move?.value), p = spy?.dailyChange?.pct;
-    if (!spy || spy.error || staleOf(spy) || !fin(p) || !Number.isFinite(m) || m - p < 0.2 || m - p > 0.5) return move;
-    return { ...move, value: `${p.toFixed(2)}%`, source: 'SPY closes' };
+export function priceMove(spy, move, { saved = false, now = new Date() } = {}) {
+    const m = parseFloat(move?.value), p = spy?.dailyChange?.pct, gap = Math.round((m - p) * 100);
+    if (!spy || spy.error || saved || staleOf(spy) || staleOf(move) || !fin(p) || !Number.isFinite(m) || gap < 20 || gap > 50 || !exDividendSession(now)) return move;
+    const v = Math.abs(p) < 0.005 ? 0 : p;
+    return { ...move, value: `${v.toFixed(2)}%`, source: 'SPY price' };
 }
 
 export function glanceNumbers({ spy, spyDailyMove, fg, when } = {}) {

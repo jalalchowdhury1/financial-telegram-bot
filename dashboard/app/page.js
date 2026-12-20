@@ -96,7 +96,6 @@ export default function Dashboard() {
     const [sheets, setSheets] = useState(null);
     const [rawMove, setSpyDailyMove] = useState(null);
     const [spy, setSpy] = useState(null);
-    const spyDailyMove = priceMove(spy, rawMove);
     const [fg, setFg] = useState(null);
     const [fred, setFred] = useState(null);
     const [extraMarkets, setExtraMarkets] = useState(null);
@@ -348,6 +347,7 @@ export default function Dashboard() {
         const ts = keys.map((k) => savedAt[k]).filter(Number.isFinite);
         return ts.length ? savedLabel(Math.min(...ts)) : undefined;
     };
+    const spyDailyMove = priceMove(spy, rawMove, { saved: !!saved('spy') });
     // Same, as the CSS variable a `display: contents` wrapper hands to its card.
     const savedVar = (...keys) => {
         const l = saved(...keys);
@@ -774,7 +774,7 @@ export default function Dashboard() {
                         Deployed {new Date(process.env.NEXT_PUBLIC_BUILD_TIME).toLocaleDateString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'America/New_York' })} ET
                     </p>
                     )}
-                    <Owner />
+                    <Owner who="Dashboard by J. Chowdhury" />
                 </div>
             </footer>
 

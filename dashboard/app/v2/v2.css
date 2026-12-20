@@ -1684,3 +1684,5 @@ body:has(.v2) { background: #0b0c0e; }
 .v2-tcc-div b { flex: none; min-width: 34px; font-weight: 500; color: var(--ink); text-align: right; }
 .v2-tc-sheet .v2-aa-foot a { color: var(--ink-2); text-decoration: underline; text-decoration-color: var(--line-2); text-underline-offset: 2px; }
 .v2-tc-sheet .v2-aa-foot a:hover { color: var(--ink); }
+/* Narrow screens: the short links come first, the long feeds line scrolls after them (red team 19 Dec 2026). */
+@media (max-width: 1100px) { .v2-foot-row .v2-foot-links { order: -1; margin-left: 0; } }

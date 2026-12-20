@@ -1278,8 +1278,9 @@ function SectionNav({ glance }) {
 
 export default function DashboardV2() {
     const f = useFeeds();
-    const { spy, fg, fred, extra, sheets, history, jev, vol } = f.data, spyDailyMove = priceMove(spy, f.data.spyDailyMove);
+    const { spy, fg, fred, extra, sheets, history, jev, vol } = f.data;
     const { pending, saved, refreshTick, refreshNow } = f;
+    const spyDailyMove = priceMove(spy, f.data.spyDailyMove, { saved: !!saved('spy') });
     const [rubberBand, setRubberBand] = useState(undefined);
     const [sigState, setSigState] = useState(null);
     const [comboState, setComboState] = useState(null);
@@ -1539,7 +1540,7 @@ export default function DashboardV2() {
                     <div className="v2-foot-links">
                         <a href="/">Classic view</a>
                         <a href="https://docs.google.com/spreadsheets/d/1lA-_yjLMc3qDTt9sogSPQrCohNULIk5wwJYfb5wIHfc/edit?gid=0#gid=0" target="_blank" rel="noopener noreferrer">History sheet</a>
-                        <Owner />
+                        <Owner who="Dashboard by J. Chowdhury" />
                     </div>
                     </div>
                     {f.apiErrors.length > 0 && (

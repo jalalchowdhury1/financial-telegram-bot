@@ -5,7 +5,6 @@
  * FRED stays the base: an origin row is used only when it is NEWER than FRED's newest, so an outage or a moved file changes nothing.
  * Series shape = FRED's here: newest first, { date: 'YYYY-MM-DD', value }.
  */
-import { fetchText } from './fetcher';
 
 const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
 
@@ -35,5 +34,15 @@ export function parseTreasuryReal(csv) {
 /** FRED's series with the origin's newer rows in front. FRED empty = the origin alone. */
 export const fresher = (fred, origin) => [...(origin || []).filter((o) => !fred?.length || o.date > fred[0].date), ...(fred || [])];
 
-export const umichSentiment = async () => parseUmich(await fetchText('https://www.sca.isr.umich.edu/files/tbmics.csv', { revalidate: 1800, timeout: 6000 }));
-export const treasuryReal10y = async (year) => parseTreasuryReal(await fetchText(`https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rates.csv/${year}/all?type=daily_treasury_real_yield_curve&field_tdr_date_value=${year}&page&_format=csv`, { revalidate: 1800, timeout: 6000 }));
+/** The origin failed this once: keep the newer row the last good build served, so the card never steps back a month
+ *  and lights a false "new print" (red team 19 Dec 2026). `lg` = that build's indicator ({ value, asOf }). */
+export const carried = (series, lg) => (series?.length && lg && typeof lg.asOf === 'string' && Number.isFinite(lg.value) && lg.asOf > series[0].date
+    ? [{ date: lg.asOf, value: lg.value }, ...series] : series);
+
+export const UMICH_URL = 'https://www.sca.isr.umich.edu/files/tbmics.csv';
+export const treasuryRealUrl = (year) => `https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rates.csv/${year}/all?type=daily_treasury_real_yield_curve&field_tdr_date_value=${year}&page&_format=csv`;
+/** The year files to read: New York's year, plus last year in the first week of January (the new file is empty until the first close). */
+export function realYieldYears(now = new Date()) {
+    const [y, m, d] = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(now).split('-').map(Number);
+    return m === 1 && d <= 7 ? [y, y - 1] : [y];
+}
