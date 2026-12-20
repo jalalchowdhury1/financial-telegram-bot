@@ -61,19 +61,19 @@ function ChecklistItem({ itemKey, item }) {
     return (
         <div className="checklist-item" style={{ padding: '12px 14px', alignItems: 'center' }}>
             <span className="checklist-icon">{icon}</span>
-            <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '3px' }}>
+            <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: '3px' }}>
                 <span
                     className="checklist-text tooltip-trigger"
-                    style={{ flex: 'none', color: 'var(--text-primary)' }}
+                    style={{ flex: 'none', color: 'var(--text-primary)', whiteSpace: 'nowrap' }}
                     data-tooltip={`${TOOLTIPS[itemKey]}${note.suffix}`}
                 >
                     {item.label}
                 </span>
-                <span style={{ fontSize: '0.65rem', color: 'var(--text-muted)', lineHeight: 1.2, whiteSpace: 'nowrap' }}>
+                <span style={{ fontSize: '0.65rem', color: 'var(--text-muted)', lineHeight: 1.2, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                     {SUBTITLES[itemKey]}
                 </span>
             </div>
-            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '3px' }}>
+            <div style={{ flex: 'none', display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '3px', whiteSpace: 'nowrap' }}>
                 <Delta mark={shown} format={(v) => fmtValue(itemKey, v)} chartKey={itemKey} raw={item.value}
                     className={`checklist-value ${item.bullish ? 'stat-positive' : 'stat-negative'}`}>
                     <span style={{ fontSize: '0.95rem', ...(note.tone === 'stale' ? { color: 'var(--orange)' } : note.tone === 'unavailable' ? { color: 'var(--yellow)' } : {}) }}>

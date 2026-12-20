@@ -1305,7 +1305,7 @@ body::before {
 }
 @media (max-width: 640px) {
   .checklist-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr); /* rows shrink to the screen; the subtitle ends in … */
     gap: 6px;
   }
   .extra-markets-grid {
@@ -2899,6 +2899,9 @@ html:not(:has(.jump-fab)) .back-pill {
   .moved-chip { gap: 3px; }
 }
 @media (max-width: 400px) {
+  /* Bull checklist: the longest label ("Job Openings (JOLTS)") stays on one line at 320. */
+  .checklist-item { gap: 6px; }
+  .checklist-text { font-size: 0.8rem; }
   .header-status { gap: 5px; }
   .header-status .live-badge,
   .header-status .mark-chip { padding: 0 8px; font-size: 0.6rem; }
@@ -2949,13 +2952,26 @@ html:not(:has(.jump-fab)) .back-pill {
 .rb-trip:focus-visible, .rb-look:focus-visible { outline: 2px solid var(--text-accent); outline-offset: 2px; }
 .rb-trip-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
 .rb-q { font-size: 0.95rem; font-weight: 700; line-height: 1.25; color: var(--text-primary); white-space: nowrap; }
-/* The VIX fear/greed tag sits as a small chip under the numbers, so the value stays one line. */
+/* The VIX fear/greed tag is a small chip beside the numbers (it only drops under them, whole,
+   if a card is too narrow). On a phone (≤420px, measured: no room beside the numbers at 390)
+   the chip rides on the label line instead and the label is just "VIX" (Current | 3M is in
+   the tooltip). */
+.indicator-pill .vix-nums { white-space: nowrap; }
 .indicator-pill .vix-tag {
-  display: block; width: fit-content; margin-top: 4px; padding: 1px 7px;
-  font-size: 0.6rem; letter-spacing: 0.04em; border-radius: 999px;
+  display: inline-block; margin-left: 8px; padding: 1px 7px; vertical-align: 2px;
+  font-size: 0.6rem; line-height: 1.5; letter-spacing: 0.04em; border-radius: 999px; white-space: nowrap;
   color: var(--text-muted); background: rgba(255, 255, 255, 0.06);
 }
 .indicator-pill .vix-tag-sep { display: none; }
+@media (max-width: 420px) {
+  .indicator-pill:has(.vix-tag) { display: grid; grid-template-columns: auto 1fr; align-content: center; align-items: center; column-gap: 6px; }
+  .indicator-pill:has(.vix-tag) > * { grid-column: 1 / -1; }
+  .indicator-pill:has(.vix-tag) > .label { grid-column: 1; white-space: nowrap; }
+  .indicator-pill:has(.vix-tag) > .value { display: contents; }
+  .indicator-pill .vix-nums { grid-column: 1 / -1; }
+  .indicator-pill .vix-tag { grid-row: 1; grid-column: 2; justify-self: start; margin: 0 0 4px; }
+  .indicator-pill .vix-label-sub { display: none; }
+}
 
 .rb-hint { margin-top: -8px; font-size: 0.72rem; color: var(--text-muted); }
 .rb-chip {

@@ -132,18 +132,19 @@ export default function CustomIndicatorBar({ sheets, loading }) {
             <div className={`indicator-pill${!loading && sheets?.VIX?.current && parseFloat(sheets.VIX.current) >= parseFloat(sheets.VIX.threeMonth) ? ' pill-alert' : ''}`}>
                 <div className="label">
                     <span className="tooltip-trigger" data-tooltip="VIX above 3-month VIX: panic. Often before a rebound.">
-                        <span className="emoji">🎢</span>VIX (Current | 3M)
+                        <span className="emoji">🎢</span>VIX<span className="vix-label-sub"> (Current | 3M)</span>
                     </span>
                 </div>
-                {/* Desktop reads one line "14.84 | 17.77 | GREED01". On a phone the half-width
-                    card wrapped mid-line, so ≤560px drops the last " | " and puts the tag
-                    on its own line as a small chip (globals.css "phone pass"). */}
+                {/* "14.84 | 17.77" with the fear/greed tag as a small chip beside it; on a phone
+                    the chip moves up beside "VIX" (globals.css, after .rb-q). */}
                 <div className="value">
                     {loading ? '...' : (sheets?.VIX?.current
                         ? <>
-                            <Delta chartKey="vixCurrent" raw={parseFloat(sheets.VIX.current)}>{sheets.VIX.current}</Delta>
-                            {' | '}
-                            <Delta chartKey="vix3m" raw={parseFloat(sheets.VIX.threeMonth)}>{sheets.VIX.threeMonth}</Delta>
+                            <span className="vix-nums">
+                                <Delta chartKey="vixCurrent" raw={parseFloat(sheets.VIX.current)}>{sheets.VIX.current}</Delta>
+                                {' | '}
+                                <Delta chartKey="vix3m" raw={parseFloat(sheets.VIX.threeMonth)}>{sheets.VIX.threeMonth}</Delta>
+                            </span>
                             <span className="vix-tag"><span className="vix-tag-sep"> | </span>{sheets.VIX.fearGreed}</span>
                         </>
                         : 'N/A')}
