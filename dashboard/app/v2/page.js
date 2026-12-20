@@ -100,8 +100,10 @@ function FgTrail({ fg }) {
         while (j < last - 1 && t > anchors[j + 1].t) j++;
         return ((j + Math.min(1, Math.max(0, (t - anchors[j].t) / (anchors[j + 1].t - anchors[j].t)))) / last) * 100;
     };
+    // Daily points only after 1M: squeezed into the 1Y→1M stretch, the sheet's 90 days drew a vertical scribble.
+    const from = (anchors.find((a) => a.k === '1M') || anchors[0]).t;
     const daily = (sheet?.points || []).map((p) => ({ t: Date.parse(p.date), v: p.value }))
-        .filter((p) => Number.isFinite(p.v) && p.t > anchors[0].t && p.t < now && anchors.every((a) => Math.abs(a.t - p.t) >= DAY / 2));
+        .filter((p) => Number.isFinite(p.v) && p.t > from && p.t < now && anchors.every((a) => Math.abs(a.t - p.t) >= DAY / 2));
     const pts = [...anchors, ...daily].sort((a, b) => a.t - b.t);
     let solid = '', dashed = '';
     for (let i = 1; i < pts.length; i++) {

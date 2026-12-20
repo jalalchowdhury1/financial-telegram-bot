@@ -2633,7 +2633,7 @@ html:not(:has(.jump-fab)) .back-pill {
 
 /* ===== QoL ship 6 · lane B (cards) ===== */
 /* Four Horsemen rail (HorsemenRunup.js): label | bar | note on one line when it fits.
-   The note wraps instead of being cut; on phones it gets its own full-width line. */
+   The note is never cut: on phones it gets its own full-width line and scrolls sideways if it must (never wraps, 20 Dec 2026). */
 .fh-row {
   display: grid;
   grid-template-columns: minmax(96px, 1.1fr) minmax(0, 2fr) minmax(120px, 1.4fr);
@@ -2645,7 +2645,7 @@ html:not(:has(.jump-fab)) .back-pill {
 }
 @media (max-width: 640px) {
   .fh-row { grid-template-columns: 104px minmax(0, 1fr); }
-  .fh-note { grid-column: 1 / -1; }
+  .fh-note { grid-column: 1 / -1; white-space: nowrap; overflow-x: auto; scrollbar-width: none; }
 }
 
 /* AAII pill caption (CustomIndicatorBar.js aaiiCaption): phones only — desktop keeps its
@@ -2710,6 +2710,7 @@ html:not(:has(.jump-fab)) .back-pill {
 .tf-btn-spy::before { left: -2px; right: -2px; bottom: -12px; } /* 20 + 12 + 12 = 44 */
 /* The row's last band stops at its own edge: 2px past the end gave the full-width SPY view buttons a 2px sideways scroll. */
 .tf-btn-spy:last-child::before { right: 0; }
+.mini-tfs .tf-btn:last-child::before { right: 0; } /* same for the FRED charts' range row: no 1.5px scroll, no fade over the last tab */
 /* On the phone the tappable hero number's box hangs ~4px into that band (Yield curve, Profit margin
    cards: 8px gap, 12px reach). Its own pixels must open the 90-day chart, not switch the timeframe,
    so it stacks above the band. The card (backdrop-filter) is the stacking context: the lift never
@@ -3134,7 +3135,7 @@ html:not(:has(.jump-fab)) .back-pill {
 .pm-out-odds { font-family: 'JetBrains Mono', monospace; font-weight: 700; text-align: right; color: var(--text-primary); }
 .pm-out .pm-delta { text-align: right; }
 .pm-break { align-items: center; gap: 10px; }
-.pm-q { white-space: normal; font-weight: 500; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.pm-q { font-weight: 500; }
 .pm-break-spark { flex: 0 0 56px; width: 56px; }
 .pm-break-num { flex: 0 0 auto; min-width: 44px; display: flex; flex-direction: column; align-items: flex-end; gap: 1px; }
 .pm-break-odds { font-family: 'JetBrains Mono', monospace; font-size: 0.82rem; font-weight: 700; color: var(--text-primary); }
@@ -3152,7 +3153,6 @@ html:not(:has(.jump-fab)) .back-pill {
 }
 @media (max-width: 500px) {
   .pm-macro { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .pm-title { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 }
 
 /* SPY chart: 1M … 30Y · ALL · 📅 fit a phone's card on one line (the chips' padding is inline, hence !important) */
@@ -3228,3 +3228,25 @@ html:not(:has(.jump-fab)) .back-pill {
 .dashboard-footer { padding-right: 60px; }
 .dashboard-header .mkt-clock-row .econ-line { order: 2; }
 @media (max-width: 1100px) { .dashboard-footer-links { order: -1; margin-left: 0; } }
+/* Owner "i" (components/Owner.js, shared verbatim with Algos: styled here by its .own hook). UI audit 20 Dec 2026:
+   a 34 px tap area round the 18 px button, the house focus ring on the email box, and on a wide screen the open
+   card lines up with the page's right edge, not the window's (its inline right: 16px, hence !important). */
+.own > button { position: relative; }
+.own > button::before { content: ''; position: absolute; inset: -8px; }
+.own input:focus { outline: 1px solid var(--line-2, rgba(255, 255, 255, 0.12)); outline-offset: 0; }
+@media (min-width: 641px) { .own > div { right: max(20px, calc((100vw - 1400px) / 2 + 20px)) !important; } }
+/* Classic on a phone: every label, value and title on ONE line (UI audit 20 Dec 2026). Text labels end in …;
+   numbers are never cut: where one would not fit at 320 px its type steps down a little instead. */
+@media (max-width: 640px) {
+  .indicator-pill .value, .stat-row .stat-label, .stat-benchmark, .card-header h2, .horse-stats .tooltip-trigger, .vol-fact-value { white-space: nowrap; word-break: normal; }
+  .rb-hero-text { white-space: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .rb-look-q { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+}
+@media (max-width: 360px) {
+  .card-header h2 { font-size: 0.8rem; }
+  .stat-row .stat-label { font-size: 0.75rem; }
+  .stat-benchmark { font-size: 0.56rem; }
+  .horse-stats .tooltip-trigger { font-size: 0.58rem !important; letter-spacing: 0.02em !important; } /* inline styles */
+  .rb-look { padding: 12px; gap: 8px; }
+  .vol-fact-value { font-size: 0.76rem; }
+}

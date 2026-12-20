@@ -3,6 +3,7 @@ import './globals.css';
 export const metadata = {
     title: 'Financial Dashboard — Live Market Intelligence',
     description: 'Premium live financial dashboard with SPY analytics, Fear & Greed Index, and economic indicators.',
+    icons: { icon: '/v2-apple-touch-icon.png' }, // v2's icon: without it the browser asked for /favicon.ico and got a 404
 };
 
 // The page paints with system fonts at once (display=swap) and switches when these

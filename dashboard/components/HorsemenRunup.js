@@ -100,7 +100,7 @@ export default function RunupBars({ fred, now = Date.now(), ridingNote = null })
                     return (
                         <Row key={r.key} k={r.key} status="inversion">
                             <Label>{r.label}</Label>
-                            <span style={{ fontSize: '0.66rem', color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>
+                            <span style={{ fontSize: '0.66rem', color: 'var(--text-muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 }}>
                                 {inv ? (inv.currentlyInverted
                                     ? 'inverted now — the tell is firing'
                                     : `inverted ${inv.startYear}–${String(inv.endYear).slice(2)} · ended ${inv.monthsSince} mo ago`)

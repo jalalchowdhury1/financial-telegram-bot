@@ -168,9 +168,9 @@ body:has(.v2) { background: #0b0c0e; }
 /* today in one line: what's firing, else the closest signal; each part taps to its card */
 .v2-today {
   display: flex; align-items: center; gap: 8px; min-height: 18px; padding-top: 22px; margin-bottom: -14px;
-  white-space: nowrap; overflow: hidden; font: 500 13px var(--sans); color: var(--ink-2);
-}
-.v2-today button { min-width: 0; overflow: hidden; text-overflow: ellipsis; padding: 0; border: 0; background: none; font: inherit; color: inherit; cursor: pointer; }
+  white-space: nowrap; overflow-x: auto; scrollbar-width: none; font: 500 13px var(--sans); color: var(--ink-2);
+}   /* a long line scrolls sideways, never cut: the date at its end is the point */
+.v2-today button { flex: none; padding: 0; border: 0; background: none; font: inherit; color: inherit; cursor: pointer; }
 .v2-today button:hover { color: var(--ink); }
 .v2-today > :is(span, button) + button::before { content: '·'; margin-right: 8px; color: var(--ink-3); }
 .v2-today button i { font-style: normal; color: var(--ink-3); }
@@ -1193,8 +1193,8 @@ body:has(.v2) { background: #0b0c0e; }
 
 /* ---------- Risk: rubber band (rk-) + recession watch (rw-), components/RiskCards.js ---------- */
 .rk-na { font-size: 13px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.rk-q { display: inline-flex; align-items: center; gap: 8px; min-width: 0; font-size: 13px; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.rk-q i { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--tc); }
+.rk-q { display: block; min-width: 0; font-size: 13px; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }   /* a block, so a cut question ends in … */
+.rk-q i { display: inline-block; vertical-align: 1px; margin-right: 8px; width: 6px; height: 6px; border-radius: 50%; background: var(--tc); }
 .rk-verdict { display: flex; align-items: baseline; gap: 10px; margin: -2px 0 16px; white-space: nowrap; min-width: 0; }
 .rk-verdict::before { content: ''; flex: none; align-self: center; width: 8px; height: 8px; border-radius: 50%; background: var(--tc); animation: v2-ping 2.4s ease-out infinite; }
 .rk-verdict b { font-size: 15px; font-weight: 600; letter-spacing: -0.01em; }
@@ -1399,7 +1399,7 @@ body:has(.v2) { background: #0b0c0e; }
   .v2 .v2-combos { padding: 46px 16px 2px; }
   .v2-cb-row { width: calc(100% + 32px); margin: 0 -16px; padding-inline: 16px; }
   .v2-cb-name { font-size: 13px; }
-  .v2-cb-leg-txt { font-size: 11.5px; }
+  .v2-cb-leg-txt { font-size: 11px; }   /* "Fwd P/E 3m −10.4% → −6.5%" whole at 390 */
 }
 
 /* split history (tap the Main / Shartino tile) */
@@ -1686,3 +1686,46 @@ body:has(.v2) { background: #0b0c0e; }
 .v2-tc-sheet .v2-aa-foot a:hover { color: var(--ink); }
 /* Narrow screens: the short links come first, the long feeds line scrolls after them (red team 19 Dec 2026). */
 @media (max-width: 1100px) { .v2-foot-row .v2-foot-links { order: -1; margin-left: 0; } }
+
+/* ---------- one line at 320 px, nothing cut mid-number (UI audit 20 Dec 2026) ---------- */
+/* a row that scrolls sideways fades at its right edge only while there is more to see (no scroll room = no fade) */
+@keyframes v2-edge { from, 90% { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent); } }
+:is(.v2-today, .v2-foot-row, .v2-taka-tfs, .v2-gp-tip, .v2 .mini-tfs) { animation: v2-edge linear both; animation-timeline: scroll(self inline); }
+.v2 .mini-tfs { gap: 2px !important; }
+.v2 .mini-tfs .tf-btn { padding-left: 4px !important; padding-right: 4px !important; }   /* the FRED tiles' 7–8 ranges fit beside the change at 1440 (padding is inline, hence !important) */
+.v2-foot-row { padding: 7px 8px 7px 0; margin: -7px 0; }   /* room inside the scroll row for the owner "i"'s 32 px tap area */
+.v2-foot-row:has([aria-expanded="true"]) { animation: none; }   /* the open owner card floats above the row: a mask would hide it */
+@media (max-width: 1080px) { .v2-tc-links { animation: v2-edge linear both; animation-timeline: scroll(self inline); } }
+.v2-gp-tip { overflow-x: auto; scrollbar-width: none; text-overflow: clip; }
+.v2-taka-tfs::-webkit-scrollbar, .v2-gp-tip::-webkit-scrollbar, .v2-today::-webkit-scrollbar { display: none; }
+/* the factor line ends in the ticker link, the USD/BDT line in the high's date: a phone scrolls them, never cuts */
+@media (max-width: 640px) {
+  .fr-foot, .v2-taka-top { overflow-x: auto; scrollbar-width: none; text-overflow: clip; animation: v2-edge linear both; animation-timeline: scroll(self inline); }
+  .v2-taka-off { flex: none; }
+  .v2-trio.is-calm .v2-fred-value .v2-muted { display: none; }   /* a stale tile's "Last data …" pushed the page wide; the 🕐 stays */
+}
+@media (max-width: 420px) {
+  .v2 .pm-macro { grid-template-columns: minmax(0, 1fr); }   /* two columns cut "US recession by 2…" twice */
+}
+.v2 .pm-tile:not(:has(.pm-tile-label)) .pm-tile-title { margin-bottom: 17px; }   /* a tile with no date line keeps its height, so the odds line up */
+@media (max-width: 360px) {
+  .v2-signals { grid-template-columns: minmax(0, 1fr); }   /* two columns cut 20.29 to "20.2" */
+  .v2-taka-tfs { max-width: calc(100% - 80px); }   /* clear of the USD/BDT title */
+  .v2-score-bar, .v2-cb-young { display: none; }   /* the 7/8 stays; the bar ran through "checklist" */
+  .v2-slot-title { max-width: calc(100% - 180px); font-size: 13px; }   /* "Recession watch", "Global markets" whole */
+  /* lead combos: the name gets the first line, the record and the state the second, one leg per line: no number cut */
+  .v2-cb-row { grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "name name" "rec now" "legs legs"; row-gap: 8px; }
+  .v2-cb-legs { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .rw-tiles { grid-template-columns: minmax(0, 1fr); }   /* two columns cut "▼ 19.2% vs 1y" to "▼ 19.2…" */
+  .rw-tile + .rw-tile { border-top: 1px solid var(--line); }
+  .rw-tile:nth-child(2n) { border-left: 0; }
+  .v2-readout .v2-read { padding-left: 12px; padding-right: 12px; gap: 6px; }
+  .v2-readout .v2-read-text { font-size: 12.5px; }   /* the 4th horseman pip was cut */
+  .rw-head .rw-word { display: none; }   /* open: "191K now" was cut to "1…"; the move keeps its colour */
+  .rk-wire { grid-template-columns: minmax(0, auto) minmax(24px, 1fr) auto; gap: 10px; }
+  .rk-q { font-size: 12.5px; }   /* more of each question shows; a long one still ends in … */
+  .v2-mk { grid-template-columns: 78px minmax(0, 1fr) 68px 28px; }   /* the value column held 30 px: "106.44" ran into its label */
+}
+@media (min-width: 641px) { .v2 .own > div { right: max(32px, calc((100vw - 1320px) / 2 + 32px)) !important; } }   /* /v2's column */
+/* Volatility's More grows its row: SPY keeps its own height instead of a big empty card */
+.v2-grid:has(> .v2-slot[data-jump="Volatility"].is-open) > .v2-slot[data-jump="SPY chart"] { align-self: start; }

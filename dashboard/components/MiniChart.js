@@ -125,7 +125,7 @@ export default function MiniChart({ history, color = '#818cf8', gradientId = 'ch
             {/* Timeframe selector + change. The change never wraps: when tight (8 tabs on a phone) the tabs scroll sideways;
                 overflowY hidden because each tab's tap band (.tf-btn::before) hangs below the row (see SpyChart). */}
             <div style={{ display: 'flex', gap: '4px', marginBottom: '6px', justifyContent: 'space-between', alignItems: 'center' }}>
-                <div style={{ display: 'flex', gap: '3px', minWidth: 0, overflowX: 'auto', overflowY: 'hidden' }}>
+                <div className="mini-tfs" style={{ display: 'flex', gap: '3px', minWidth: 0, overflowX: 'auto', overflowY: 'hidden' }}>
                     {tfKeys.map(tf => (
                         <button key={tf} className="tf-btn" onClick={() => pick(tf)} disabled={!usable.includes(tf)}
                             title={usable.includes(tf) ? undefined : 'Not enough history yet'}
