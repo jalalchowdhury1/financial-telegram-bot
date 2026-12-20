@@ -17,3 +17,15 @@ test('fresher: only rows newer than FRED go in front; FRED is never rewritten', 
     expect(fresher(fred, [])).toEqual(fred);
     expect(fresher([], [{ date: '2026-12-18', value: 2.84 }])).toEqual([{ date: '2026-12-18', value: 2.84 }]);
 });
+
+import { priceMove } from '../glance';
+test('priceMove: a dividend-sized gap hands the move to SPY own closes; any other gap or a sick card changes nothing', () => {
+    const sheet = { value: '1.48%', source: 'Google Sheets' };
+    expect(priceMove({ current: 727.39, dailyChange: { pct: 1.1472 } }, sheet)).toEqual({ value: '1.15%', source: 'SPY closes' });
+    expect(priceMove({ current: 727.39, dailyChange: { pct: 1.4 } }, sheet)).toBe(sheet);
+    expect(priceMove({ current: 727.39, dailyChange: { pct: 0.2 } }, sheet)).toBe(sheet);
+    expect(priceMove({ current: 727.39, dailyChange: { pct: 1.8 } }, sheet)).toBe(sheet);
+    expect(priceMove({ error: 'x', dailyChange: { pct: 1.1 } }, sheet)).toBe(sheet);
+    expect(priceMove(null, sheet)).toBe(sheet);
+    expect(priceMove({ dailyChange: { pct: -2 } }, null)).toBe(null);
+});

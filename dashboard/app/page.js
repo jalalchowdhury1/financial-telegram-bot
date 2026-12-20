@@ -37,7 +37,7 @@ import { refreshMs } from '../lib/marketClock';
 import EconChecked from '../components/EconChecked';
 import { movedWhen } from '../lib/whatMoved';
 import { fgHistoryCells } from '../lib/fgHistory';
-import { staleOf } from '../lib/glance';
+import { staleOf, priceMove } from '../lib/glance';
 
 // useLayoutEffect warns during the static prerender; on the server nothing runs anyway.
 const useIsoLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
@@ -94,8 +94,9 @@ function Unavailable({ what, onRetry }) {
 // ============ MAIN DASHBOARD ============
 export default function Dashboard() {
     const [sheets, setSheets] = useState(null);
-    const [spyDailyMove, setSpyDailyMove] = useState(null);
+    const [rawMove, setSpyDailyMove] = useState(null);
     const [spy, setSpy] = useState(null);
+    const spyDailyMove = priceMove(spy, rawMove);
     const [fg, setFg] = useState(null);
     const [fred, setFred] = useState(null);
     const [extraMarkets, setExtraMarkets] = useState(null);

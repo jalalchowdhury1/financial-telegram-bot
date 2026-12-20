@@ -14,6 +14,19 @@ const fin = (v) => typeof v === 'number' && Number.isFinite(v);
  * `when` = the page's spyWhen (the SPY card's badge): shown unless it is "today", so a Friday
  * move never passes for a live one on Sunday.
  */
+/**
+ * The day move every screen shows beside SPY's price. The sheet's number comes from Google, which folds a
+ * dividend into the move on the 4 ex-dividend days a year (18 Dec 2026: sheet +1.48%, SPY's own closes +1.15%).
+ * A dividend only ever lifts the sheet's number, by about 0.3 point: when the sheet is 0.2 to 0.5 above a healthy
+ * SPY card, the card's own closes win, so the move matches the price next to it. Any other gap (a card a few
+ * minutes behind a fast market) passes through untouched.
+ */
+export function priceMove(spy, move) {
+    const m = parseFloat(move?.value), p = spy?.dailyChange?.pct;
+    if (!spy || spy.error || staleOf(spy) || !fin(p) || !Number.isFinite(m) || m - p < 0.2 || m - p > 0.5) return move;
+    return { ...move, value: `${p.toFixed(2)}%`, source: 'SPY closes' };
+}
+
 export function glanceNumbers({ spy, spyDailyMove, fg, when } = {}) {
     if (!spy || spy.error || !fin(spy.current)) return null;
     const raw = spyDailyMove?.value;

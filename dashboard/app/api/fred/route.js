@@ -134,6 +134,12 @@ const westmetallCopper = (now) =>
 
 // A "source" knows its fault name, how stale its newest point may be, and how to
 // fetch { current, currentDate, historyAsc:[{date,price}] } in the canonical unit.
+/** A weekend quote stamp is Friday's session (stale-stats audit 19 Dec 2026: copper/gold read "Sat 19 Dec"). Anything else passes through. */
+const sessionDay = (d) => {
+    const m = /^(\d{4}-\d\d-\d\d)/.exec(typeof d === 'string' ? d : ''), wd = m ? new Date(`${m[1]}T12:00:00Z`).getUTCDay() : -1;
+    return wd === 6 || wd === 0 ? new Date(Date.parse(`${m[1]}T12:00:00Z`) - (wd === 6 ? 1 : 2) * 864e5).toISOString().slice(0, 10) : d;
+};
+
 function copperSources(fredKey, now = new Date()) {
     return [
         { name: 'cnbc', freshnessDays: 7, fetch: async () => {
@@ -141,7 +147,7 @@ function copperSources(fredKey, now = new Date()) {
             const [q, hist] = await Promise.all([cnbcQuotes(['@HG.1']), cnbcHistory('@HG.1').catch((e) => { console.warn(`[CNBC history @HG.1] ${e.message}`); return []; })]);
             const cur = q['@HG.1'];
             const last = hist[hist.length - 1];
-            return { current: cur?.price ?? last?.price, currentDate: cur?.asOf ?? last?.date, historyAsc: hist };
+            return { current: cur?.price ?? last?.price, currentDate: sessionDay(cur?.asOf ?? last?.date), historyAsc: hist };
         } },
         // LME copper cash-settlement, daily, WITH history (so 1mo/3mo deltas survive a
         // dead CNBC feed — goldapi below is spot-only). $/tonne → $/lb in the parser.
@@ -174,7 +180,7 @@ function goldSources(fredKey, polyKey) {
             const [q, hist] = await Promise.all([cnbcQuotes(['@GC.1']), cnbcHistory('@GC.1').catch((e) => { console.warn(`[CNBC history @GC.1] ${e.message}`); return []; })]);
             const cur = q['@GC.1'];
             const last = hist[hist.length - 1];
-            return { current: cur?.price ?? last?.price, currentDate: cur?.asOf ?? last?.date, historyAsc: hist };
+            return { current: cur?.price ?? last?.price, currentDate: sessionDay(cur?.asOf ?? last?.date), historyAsc: hist };
         } },
         { name: 'polygon', freshnessDays: 12, fetch: async () => {
             if (!polyKey) throw new Error('no Polygon key');

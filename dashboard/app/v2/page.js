@@ -42,7 +42,7 @@ import { staleNote } from '../../components/CustomIndicatorBar';
 import { isLiveAnswer } from '../../lib/snapshot';
 import { freshnessNote, formatAsOf } from '../../lib/freshness';
 import { fgHistoryCells } from '../../lib/fgHistory';
-import { staleOf } from '../../lib/glance';
+import { staleOf, priceMove } from '../../lib/glance';
 import { collectMoves, fmtLevel, movedWhen, sigmaOf, BIG_Z } from '../../lib/whatMoved';
 import { marketWindow } from '../../lib/marketWindow';
 import { pulseVerdicts, horsemenRiding } from '../../lib/pulseVerdicts';
@@ -1278,7 +1278,7 @@ function SectionNav({ glance }) {
 
 export default function DashboardV2() {
     const f = useFeeds();
-    const { spy, spyDailyMove, fg, fred, extra, sheets, history, jev, vol } = f.data;
+    const { spy, fg, fred, extra, sheets, history, jev, vol } = f.data, spyDailyMove = priceMove(spy, f.data.spyDailyMove);
     const { pending, saved, refreshTick, refreshNow } = f;
     const [rubberBand, setRubberBand] = useState(undefined);
     const [sigState, setSigState] = useState(null);
