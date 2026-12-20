@@ -1,6 +1,7 @@
 'use client';
 import { useState, useEffect, useLayoutEffect, useRef, useMemo } from 'react';
 import ErrorBoundary from '../components/ErrorBoundary';
+import Owner from '../components/Owner';
 import { freshnessNote, formatAsOf } from '../lib/freshness';
 
 import Gauge from '../components/Gauge';
@@ -776,6 +777,7 @@ export default function Dashboard() {
                         Deployed: {new Date(process.env.NEXT_PUBLIC_BUILD_TIME).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'America/New_York' })} ET
                     </p>
                 )}
+                <Owner />
             </footer>
 
             {/* SYSTEM ERROR LOGS */}

@@ -14,7 +14,7 @@ import { refreshMs } from '../lib/marketClock';
 import { freshnessHeaders } from '../app/api/freshness/route';
 
 const API = path.join(__dirname, '..', 'app', 'api');
-const NO_EDGE = ['assessment', 'last-run', 'ask']; // POST-only / nothing polls it / ask: only the panel polls it, and only while one of his questions is out (a sealed answer per id cannot be edge-cached)
+const NO_EDGE = ['assessment', 'last-run', 'ask', 'contact']; // contact: POST-only (a visitor's contact request, 3 a day each) / POST-only / nothing polls it / ask: only the panel polls it, and only while one of his questions is out (a sealed answer per id cannot be edge-cached)
 const maxAge = (h) => Number(/max-age=(\d+)/.exec(h['vercel-cdn-cache-control'] || '')?.[1] || 0);
 const at = (iso) => Date.parse(iso);
 

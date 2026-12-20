@@ -71,6 +71,8 @@ Browser ─▶ Vercel (Next.js /dashboard) ─▶ /api/* route ─┬─▶ API 
 
 ---
 
+**Owner card (his 19 Dec 2026).** A faint `i` in both footers (`dashboard/components/Owner.js`) shows the owner by NAME ONLY and a "Request contact" box. `POST /api/contact` (`dashboard/lib/contact.js`) keeps each request in KV list `contact:requests` and mails it to `OWNER_EMAIL` through Resend once `RESEND_API_KEY` is set on Vercel (neither set yet on 19 Dec: requests are kept, nobody is told). His address never goes on a page or in this PUBLIC repo. Limits: 3 a day per visitor, 40 a day in all. Algos carries the same files.
+
 ## 2. Deploying the Lambda (read before any backend change)
 
 **You normally don't deploy by hand — just push to `main`.** GitHub Actions

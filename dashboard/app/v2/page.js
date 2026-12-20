@@ -6,6 +6,7 @@
  */
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import ErrorBoundary from '../../components/ErrorBoundary';
+import Owner from '../../components/Owner';
 import Skeleton from '../../components/Skeleton';
 import SpyChart from '../../components/SpyChart';
 import MiniChart from '../../components/MiniChart';
@@ -1541,6 +1542,7 @@ export default function DashboardV2() {
                         <a href="/">Classic view</a>
                         <a href="https://docs.google.com/spreadsheets/d/1lA-_yjLMc3qDTt9sogSPQrCohNULIk5wwJYfb5wIHfc/edit?gid=0#gid=0" target="_blank" rel="noopener noreferrer">History sheet</a>
                     </div>
+                    <Owner />
                 </footer>
 
                 <ErrorBoundary resetKey={refreshTick}><MarksSheet values={marks} /></ErrorBoundary>
