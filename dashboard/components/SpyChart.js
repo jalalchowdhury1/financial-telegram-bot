@@ -203,7 +203,7 @@ export default function SpyChart({ chartHistory, recessions = [], current = null
         'Fwd P/E': now && { value: `${now.pe.toFixed(1)}x`, color: now.a5 != null && now.pe > now.a5 ? AMBER : TEAL, pts: daily.slice(-252).map((d) => ({ date: d.date, value: d.pe })) },
         Bands: now && { value: `${Math.floor(now.pe)}–${Math.floor(now.pe) + 1}x`, color: 'var(--text-primary)' },
         'P/E': Number.isFinite(peNow) && { value: `${peNow.toFixed(1)}x`, color: 'var(--text-primary)', pts: joinLong(peChart?.points, peLong, longInfo('peRatio')).filter((p) => p.date >= yr) },
-        Earnings: now && epsYr && { value: `${now.eps >= epsYr.eps ? '+' : '−'}${Math.abs((now.eps / epsYr.eps - 1) * 100).toFixed(0)}%`, color: VIOLET, pts: daily.slice(-252).map((d) => ({ date: d.date, value: d.eps })) },
+        Earnings: now && epsYr && { value: `${now.eps >= epsYr.eps ? '+' : '−'}${Math.abs((now.eps / epsYr.eps - 1) * 100).toFixed(0)}% 1y`, color: VIOLET, pts: daily.slice(-252).map((d) => ({ date: d.date, value: d.eps })) },
     } : {};
     const hotColor = attn && (attn.lens === 'Fwd P/E' && attn.low ? TEAL : AMBER);
     const sinceText = attn && fmtDay(attn.since || (attn.lens === 'Price' ? full : daily)[0].date).replace(/ \d+,/, ''); // 'Apr 2025'
@@ -213,7 +213,7 @@ export default function SpyChart({ chartHistory, recessions = [], current = null
                 const t = tiles[l], hot = attn?.lens === l;
                 return (
                     <button key={l} role="tab" aria-selected={l === lens} aria-label={l} className="tf-btn tf-btn-spy" onClick={() => pickLens(l)}
-                        title={hot ? `${attn.low ? 'Lowest' : 'Highest'} since ${sinceText}: worth a look` : undefined}
+                        title={[l === 'Earnings' && 'Forward earnings, change over the last year', hot && `${attn.low ? 'Lowest' : 'Highest'} since ${sinceText}: worth a look`].filter(Boolean).join(' · ') || undefined}
                         style={{ ...chip(l === lens), display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: '2px', padding: '5px 6px', flex: '1 0 auto', maxWidth: '160px' }}>
                         <span style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
                             {l}{hot && <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: hotColor }} />}
@@ -301,7 +301,7 @@ export default function SpyChart({ chartHistory, recessions = [], current = null
                     background: lastCross.type === 'golden' ? 'rgba(34,197,94,0.12)' : 'rgba(239,68,68,0.12)',
                     color: lastCross.type === 'golden' ? 'var(--green)' : 'var(--red)'
                 }}>
-                    {lastCross.type === 'golden' ? '✨ Golden Cross' : '💀 Death Cross'} — {lastCross.date}
+                    {lastCross.type === 'golden' ? '✨ Golden Cross' : '💀 Death Cross'} — {fmtDay(lastCross.date)}
                 </div>
             )}
             <div className="mini-chart" style={{ height: '220px' }}>

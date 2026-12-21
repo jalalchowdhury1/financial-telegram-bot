@@ -9,7 +9,7 @@ import AxisLabels from './AxisLabels';
  * 0 rather than 0.08; `inverted` = a fill for the stretches under zero (the yield curve's inversions), with the word
  * where it has room.
  */
-export default function MiniChart({ history, color = '#818cf8', gradientId = 'chartGrad', showZero = false, recessions = [], label = '', cadence = 'auto', defaultTimeframe = null, fmt = null, nice = false, inverted = null }) {
+export default function MiniChart({ history, color = '#818cf8', gradientId = 'chartGrad', showZero = false, recessions = [], label = '', cadence = 'auto', defaultTimeframe = null, fmt = null, chgFmt = null, nice = false, inverted = null }) {
     const [timeframe, setTimeframe] = useState(defaultTimeframe || '5Y');
     const [hover, setHover] = useState(null);
     const svgRef = useRef(null);
@@ -151,7 +151,7 @@ export default function MiniChart({ history, color = '#818cf8', gradientId = 'ch
                         fontSize: '0.6rem', fontFamily: "'JetBrains Mono', monospace",
                         color: change >= 0 ? 'var(--green)' : 'var(--red)', fontWeight: 700, whiteSpace: 'nowrap'
                     }}>
-                        {change >= 0 ? '▲' : '▼'} {fmt ? fmt(Math.abs(change)) : Math.abs(change).toFixed(2)}
+                        {change >= 0 ? '▲' : '▼'} {(chgFmt || fmt || ((v) => v.toFixed(2)))(Math.abs(change))}
                     </span>
                 )}
             </div>

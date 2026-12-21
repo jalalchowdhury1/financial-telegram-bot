@@ -625,7 +625,7 @@ export default function Dashboard() {
                                         </div>
                                     )}
                                 </div>
-                                <MiniChart history={fred.yieldCurve.history} color="#818cf8" gradientId="yieldGrad" showZero={true} recessions={fred.recessions || []} />
+                                <MiniChart history={fred.yieldCurve.history} color="#818cf8" gradientId="yieldGrad" chgFmt={(v) => `${v.toFixed(2)} pts`} showZero={true} recessions={fred.recessions || []} />
                             </>
                         )}</Body>
                     </ErrorBoundary>
@@ -659,7 +659,7 @@ export default function Dashboard() {
                                         </div>
                                     )}
                                 </div>
-                                <MiniChart history={fred.profitMargin.history} color="#22c55e" gradientId="profitGrad" recessions={fred.recessions || []} />
+                                <MiniChart history={fred.profitMargin.history} color="#22c55e" gradientId="profitGrad" chgFmt={(v) => `${v.toFixed(2)} pts`} recessions={fred.recessions || []} />
                             </>
                         )}</Body>
                     </ErrorBoundary>
@@ -694,7 +694,7 @@ export default function Dashboard() {
                                         </div>
                                     )}
                                 </div>
-                                <MiniChart history={fred.spEps.history} color="#38bdf8" gradientId="epsGrad" recessions={fred.recessions || []} cadence="monthly" />
+                                <MiniChart history={fred.spEps.history} color="#38bdf8" gradientId="epsGrad" chgFmt={(v) => `$${v.toFixed(2)}`} recessions={fred.recessions || []} cadence="monthly" />
                             </>
                         )}</Body>
                     </ErrorBoundary>

@@ -11,6 +11,7 @@ import { createPortal } from 'react-dom';
 import useSheetLock, { useSheetFocus } from './useSheetLock';
 import { decodeLong } from '../lib/longHistory';
 import { signalStudy } from '../lib/signalStudy';
+import { todayET } from '../lib/marks';
 
 export const pct = (r, dp = 1) => `${r > 0 ? '+' : r < 0 ? '−' : ''}${Math.abs(r * 100).toFixed(dp)}%`;
 export const day = (iso) => new Date(`${iso}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
@@ -57,7 +58,7 @@ export default function SignalStudy({ id, src, decode, join, line, title, sub, l
 
     const study = useMemo(() => {
         if (!raw) return null;
-        const today = new Date().toLocaleDateString('en-CA');
+        const today = todayET();
         const pts = tail(raw.a, Number.isFinite(now) ? [...(sheet || []), { date: today, value: now }] : sheet);
         const spy = tail(raw.s.map((p) => ({ date: p.date, price: p.value })), (spyLive || []).map((p) => ({ date: p.date, price: p.price })));
         return signalStudy(pts, spy, months, line);

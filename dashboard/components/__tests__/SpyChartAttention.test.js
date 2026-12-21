@@ -37,7 +37,7 @@ test('opens on Fwd P/E at its lowest in years, with a dot on its button; a tap w
     expect(tab.textContent).toBe('Fwd P/E15.8x'); // its number now, beside a sparkline of its year
     expect(screen.getByRole('tab', { name: 'Price' }).textContent).toBe('Price$620');
     expect(screen.getByRole('tab', { name: 'P/E' }).textContent).toBe('P/E27.9x');
-    expect(screen.getByRole('tab', { name: 'Earnings' }).textContent).toMatch(/^Earnings\+\d+%$/);
+    expect(screen.getByRole('tab', { name: 'Earnings' }).textContent).toMatch(/^Earnings\+\d+% 1y$/);
     fireEvent.click(screen.getByRole('tab', { name: 'Price' }));
     rerender(<SpyChart chartHistory={live(620)} current={620} lenses={{ peNow: 27.9 }} />); // fresh data: the pick runs again
     await waitFor(() => expect(selected('Price')).toBe('true'));
@@ -55,5 +55,5 @@ test('nothing unusual: Price, no dot', async () => {
     render(<SpyChart chartHistory={live(630.1)} current={630.1} lenses={{ peNow: null }} />);
     await waitFor(() => expect(screen.getByRole('tab', { name: 'Fwd P/E' }).textContent).toMatch(/x$/)); // FactSet loaded
     expect(selected('Price')).toBe('true');
-    expect(screen.getAllByRole('tab').map((t) => t.title)).toEqual(['', '', '', '', '']);
+    expect(screen.getAllByRole('tab').map((t) => t.title)).toEqual(['', '', '', '', 'Forward earnings, change over the last year']);
 });

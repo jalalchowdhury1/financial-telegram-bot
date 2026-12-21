@@ -112,6 +112,7 @@ it('USD/BDT adds the compound yearly rise (and its dashed steady path) on 5Y and
     await waitFor(() => expect(document.querySelector('.v2-taka-now')).not.toBeNull());
     const card = within(document.querySelector('.v2-taka'));
     expect(document.querySelector('.v2-taka-cagr')).toBeNull(); // 1Y
+    expect(document.querySelector('.v2-taka-chg').textContent).toBe('▲ 6.7% 1Y'); // the arrow alone, as the page's other chips: no '+'
     fireEvent.click(card.getByRole('button', { name: '5Y' }));
     expect(document.querySelector('.v2-taka-cagr').textContent).toBe('+9.8%/yr'); // 100 → 160 in 1,833 days
     fireEvent.click(card.getByRole('button', { name: 'All' }));
@@ -846,6 +847,19 @@ it('USD/BDT never shows a stale last-good rate as today\'s: it wears the 🕐 ta
     expect(card.textContent).toMatch(/🕐 Oct 10/);
 });
 
+it('USD/BDT\'s live rate is dated New York\'s day: Tue 08:00 in Dhaka (Mon 21:00 ET) replaces Monday\'s point, adds no Tuesday', async () => {
+    jest.useFakeTimers({ now: Date.parse('2027-01-12T02:00:00Z'), doNotFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'setImmediate', 'clearImmediate', 'queueMicrotask', 'nextTick', 'requestAnimationFrame', 'cancelAnimationFrame', 'requestIdleCallback', 'cancelIdleCallback', 'performance', 'hrtime'] });
+    try {
+        const ok = (body) => Promise.resolve({ ok: true, status: 200, json: async () => body });
+        const baked = { from: '2025-01-01', t: [0, 375, 376, 740], v: [90, 100, 50, 110] }; // … Jan 11 2026: 100, Jan 12: 50 … Jan 11 2027: 110
+        mockRoutes({ '/v2/usdbdt.json': ok(baked), '/api/market-extra': ok({ fx: { usdbdt: { current: 125 } } }) });
+        render(<DashboardV2 />);
+        await waitFor(() => expect(document.querySelector('.v2-taka-now')?.textContent).toBe('125.00'));
+        // 1Y back from Jan 11 2027 starts at Jan 11 2026 (100): +25%. A point dated Jan 12 would start it at 50: 2.5×.
+        expect(document.querySelector('.v2-taka-chg').textContent).toBe('▲ 25.0% 1Y');
+    } finally { jest.useRealTimers(); }
+});
+
 it('USD/BDT with its history file and the sheet both failing says unavailable, not a skeleton forever', async () => {
     mockRoutes({ '/v2/usdbdt.json': Promise.reject(new TypeError('Failed to fetch')), '/api/market-extra': Promise.resolve({ ok: true, status: 200, json: async () => ({}) }) });
     render(<DashboardV2 />);
@@ -916,4 +930,34 @@ it('the Volatility card reads VIX on its fear zones, with the peak day and how m
     expect(card.querySelector('.v2-ivy-read')).toBeNull();
     fireEvent(plot, new MouseEvent('pointermove', { bubbles: true, clientX: 100 }));
     expect(card.querySelector('.v2-ivy-read').textContent).toMatch(/^Oct 30 · VIX 19\.4 · SPY moved \d+\.\d ▲1\.0%$/);
+});
+
+it('on a narrow phone the tab row slides so the lit tab stays in view, and back to the start for Now', async () => {
+    let seen;
+    window.IntersectionObserver = class { constructor(cb, o) { if (o?.rootMargin === '-120px 0px -60% 0px') seen = cb; } observe() {} unobserve() {} disconnect() {} };
+    const order = ['Now', 'Signals', 'Market', 'Risk', 'Economy', 'World', 'Crowd'];
+    jest.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function w() { return this.classList.contains('v2-tab') ? 60 : 0; });
+    jest.spyOn(HTMLElement.prototype, 'offsetLeft', 'get').mockImplementation(function l() { return 62 * order.indexOf(this.textContent); });
+    mockRoutes();
+    render(<DashboardV2 />);
+    const row = document.querySelector('.v2-tabs-row');
+    Object.defineProperty(row, 'clientWidth', { value: 300 });
+    row.scrollTo = jest.fn((o) => { row.scrollLeft = Math.max(0, o.left); });
+    const light = (id) => act(() => seen([{ isIntersecting: true, target: document.getElementById(id), boundingClientRect: { top: 0 } }]));
+    light('market'); // already in view: the row stays put
+    expect(row.scrollTo).not.toHaveBeenCalled();
+    light('crowd');
+    expect(row.scrollTo).toHaveBeenLastCalledWith({ left: 62 * 6 - 16, behavior: 'smooth' });
+    light('now');
+    expect(row.scrollTo).toHaveBeenLastCalledWith({ left: -16, behavior: 'smooth' });
+    expect(row.scrollLeft).toBe(0);
+    delete window.IntersectionObserver;
+});
+
+it('the closed Polymarket card says what its ▲/▼ numbers are, on its title row', async () => {
+    mockRoutes();
+    render(<DashboardV2 />);
+    const title = document.querySelector('[data-jump="Polymarket"] .v2-slot-title');
+    expect(title.querySelector('.v2-slot-cap').textContent).toBe('30d change');
+    expect(document.querySelector('[data-jump="Polymarket"]').className).toMatch(/is-calm/);
 });

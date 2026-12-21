@@ -14,6 +14,8 @@ describe('JevPills — one plain "why" line per pill', () => {
         // the 4 Oct payload predates the 30 Oct credit vote (HYG/LQD row) → its summary
         expect(why('Regime')).toBe('Score 2 → risk-on (risk-on needs ≥ 2, risk-off ≤ −1)');
         expect(why('Recession')).toBe('0 of 4 warnings tripped');
+        expect(pill('Recession').title).toMatch(/ · checks Sahm, curve, claims, NFCI$/);   // its four, not the Horsemen's
+        expect(pill('Breadth').title).not.toMatch(/checks/);
         expect(why('Breadth')).toBe('Avg stock −4.3% vs SPY · below its 50-day trend');
         expect(why('Hedges')).toBe('Options cheap: bottom 15% of the year');
         expect(why('Conflict')).toBe('Fear in an uptrend · near the high, average stock slipping');

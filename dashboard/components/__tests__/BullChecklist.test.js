@@ -34,3 +34,15 @@ test('unavailable item shows N/A with the ⚪ icon', () => {
     expect(screen.getByText('N/A')).toBeInTheDocument();
     expect(screen.getByText('⚪')).toBeInTheDocument();
 });
+
+test('savings is a level (no + sign), housing and JOLTS carry the thousands comma, growth rows keep their sign', () => {
+    const fred = { checklist: {
+        savings: mk({ label: 'Savings Rate', value: 4.1 }),
+        housing: mk({ label: 'Housing Starts', value: 1191 }),
+        retail: mk({ label: 'Retail Sales', value: 2.3 }),
+    }};
+    render(<BullChecklist fred={fred} loading={false} />);
+    expect(screen.getByText('4.1%')).toBeInTheDocument();
+    expect(screen.getByText('1,191K')).toBeInTheDocument();
+    expect(screen.getByText('+2.3%')).toBeInTheDocument();
+});

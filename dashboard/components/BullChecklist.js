@@ -41,8 +41,9 @@ const BENCHMARKS = {
 /** How each checklist value is rendered. Shared by the tile and its "was" popover. */
 function fmtValue(key, v) {
     if (typeof v !== 'number') return 'N/A';
-    if (key === 'housing' || key === 'jolts') return `${v.toFixed(0)}K`;
+    if (key === 'housing' || key === 'jolts') return `${Math.round(v).toLocaleString('en-US')}K`;
     if (key === 'nfci') return v.toFixed(2);
+    if (key === 'savings') return `${v.toFixed(1)}%`; // a share of income, not a change
     return `${v >= 0 ? '+' : ''}${v.toFixed(1)}%`;
 }
 

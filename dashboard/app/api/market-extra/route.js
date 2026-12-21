@@ -258,9 +258,12 @@ export async function GET(request) {
     return serve('market-extra', async () => {
         if (lam) {
             const log = (lam._meta = lam._meta || {}).sourceLog = lam._meta.sourceLog || {};
-            // Weekend oil: re-derive from the bars without the Lambda's phantom Saturday bar.
-            const cl = lam.commodities?.cl, clBars = dropPhantomBar(cl?.history);
-            if (clBars !== cl?.history) lam.commodities.cl = { ...cl, ...seriesMetric(clBars) };
+            // Weekend oil, gold, CAD and INR: re-derive from the bars without the Lambda's phantom Saturday bar
+            // (its CNBC fallback appends the weekend-stamped quote). Never BTC: it trades at weekends.
+            for (const p of ['commodities.cl', 'commodities.gc', 'fx.usdcad', 'fx.usdinr']) {
+                const m = getPath(lam, p), bars = dropPhantomBar(m?.history);
+                if (bars !== m?.history) setPath(lam, p, { ...m, ...seriesMetric(bars) });
+            }
             const nullPaths = BASE_PATHS.filter((p) => { const m = getPath(lam, p); return !m || m.current == null; });
             // The Lambda's 10Y/2Y come from FRED, a session behind US Treasury (their origin):
             // take Treasury's when it is newer. One shared CSV, fetch-cached 30 min (makeTiers).

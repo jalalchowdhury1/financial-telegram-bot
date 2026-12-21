@@ -7,6 +7,8 @@
  * from the first trading day on/after the reading to `months` later. The base rate is the same
  * window started on every trading day the signal has data for, so "after a signal" has something honest to beat.
  */
+import { todayET } from './marks.js'; // with its extension: scripts/signal-states.mjs loads this file in plain Node
+
 const DAY = 86400000;
 const ms = (iso) => Date.parse(`${iso}T00:00:00Z`);
 const QUIET = 91 * DAY;
@@ -16,6 +18,31 @@ export const plusMonthsIso = (iso, n) => {
     const [y, m, d] = iso.split('-').map(Number), last = new Date(Date.UTC(y, m - 1 + n + 1, 0)).getUTCDate(); // stops at month end: Aug 31 + 6 = Feb 28
     return new Date(Date.UTC(y, m - 1 + n, Math.min(d, last))).toISOString().slice(0, 10);
 };
+
+/**
+ * AAII's outlook, one rule for v2, v1 and the ping. The latest 20+ run in the sheet's daily `days` (rows repeat each weekly
+ * survey) fired on the run's first day and speaks for `months` after its last survey, so a later low week does not end it.
+ * A 20+ `aaii` speaks for `months` from its survey day (`asOf`), so a stuck one runs out; undated, only a reading whose
+ * days reach the last 5 counts (from today). Days are New York's, whatever the device's clock.
+ * @returns {{ until: string|null, fired: {on: string, until: string}|null, read: boolean }} read = a reading from the last 5 days
+ */
+export function aaiiOutlook(days, aaii, asOf, { line = 20, months = 6, now = Date.now() } = {}) {
+    const p = days || [];
+    let fired = null, j = p.length - 1;
+    while (j >= 0 && !(p[j].value >= line)) j--;
+    if (j >= 0) {
+        let i = j;
+        while (i > 0 && p[i - 1].value >= line) i--;
+        while (j > i && p[j - 1].value === p[j].value) j--;
+        fired = { on: p[i].date, until: plusMonthsIso(p[j].date, months) };
+    }
+    const today = todayET(new Date(now)), recent = todayET(new Date(now - 5 * DAY));
+    const read = Number.isFinite(aaii) && p.at(-1)?.date >= recent;
+    const start = /^\d{4}-\d{2}-\d{2}$/.test(asOf || '') ? asOf : read ? today : null;
+    const nowUntil = Number.isFinite(aaii) && aaii >= line && start ? plusMonthsIso(start, months) : null;
+    const until = nowUntil && nowUntil >= today ? nowUntil : fired && fired.until >= today ? fired.until : null;
+    return { until, fired, read };
+}
 
 /** First index with date ≥ iso (pts.length when none). */
 function from(pts, iso) {

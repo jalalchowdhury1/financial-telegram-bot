@@ -4,6 +4,7 @@ import {
     computeVixFearGreedTag,
     resolveVixFearGreedTag,
     computeVixFearGreedTagFromCboe,
+    vixTagNote,
 } from '../vixFearGreed';
 
 // Fixtures below are dated from 2026-01-01; 50 daily rows end 2026-02-19. Pin "now"
@@ -333,5 +334,15 @@ describe('CBOE tag is labelled the prior close while the session is open (audit 
         const r = await resolveVixFearGreedTag({ fetchText: async () => csvEndingFri(), now: new Date('2026-10-30T21:30:00Z') });
         expect(r).toMatchObject({ tier: 'cboe', inSession: false });
         expect(r.message).toMatch(/\(close 2026-10-30\)/);
+    });
+});
+
+describe('vixTagNote: the VIX tips say what the tag beside VIX means', () => {
+    test('GREED and FEAR read as under / over the 50-day average, the number from the tag', () => {
+        expect(vixTagNote('GREED18')).toBe('GREED18 = VIX 18% under its 50-day average (FEAR = over it)');
+        expect(vixTagNote('FEAR07')).toBe('FEAR07 = VIX 7% over its 50-day average (GREED = under it)');
+    });
+    test('no tag, N/A or NEUTRAL00 adds nothing', () => {
+        ['', undefined, 'N/A', 'NEUTRAL00'].forEach((t) => expect(vixTagNote(t)).toBe(''));
     });
 });

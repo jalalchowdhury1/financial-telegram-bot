@@ -431,6 +431,35 @@ describe('per-metric last-known-good (the 12-blanks bug)', () => {
         } finally { global.fetch = realFetch; }
     });
 
+    test.each([['commodities', 'gc'], ['fx', 'usdcad'], ['fx', 'usdinr']])('Lambda %s.%s on a weekend: the phantom Saturday bar goes, a weekday bar stays, BTC untouched', async (grp, key) => {
+        process.env.LAMBDA_URL = 'https://lambda.test';
+        const realFetch = global.fetch;
+        const m = (v) => ({ current: v, dailyChange: { value: 0, pct: 0 }, history: [], lastDate: '2026-10-09' });
+        const bars = (last) => ({ current: 110, dailyChange: { value: 0, pct: 0 }, lastDate: last,
+            history: [{ date: '2026-10-22', price: 100 }, { date: '2026-10-23', price: 110 }, { date: last, price: 110 }] });
+        const lam = (last) => {
+            const o = {
+                fx: { usdcad: m(1.37), usdinr: m(84.1), usdbdt: m(123.2), dxy: m(102.2) },
+                commodities: { gc: m(2650), cl: m(91.6), btc: bars('2026-10-24') }, // BTC's Saturday is a real day
+                rates: { tnx: m(5.24), t2y: m(4.8), mortgageRate: m(7.4) },
+                _meta: { source: 'Lambda', hasErrors: false, messages: [], sourceLog: { [key]: 'CNBC' } },
+            };
+            o[grp][key] = bars(last);
+            return o;
+        };
+        try {
+            global.fetch = jest.fn(async () => ({ ok: true, json: async () => lam('2026-10-24') })); // Saturday
+            let b = await get('?_fail=polygon');
+            expect(b[grp][key].lastDate).toBe('2026-10-23');
+            expect(b[grp][key].history.map((x) => x.date)).toEqual(['2026-10-22', '2026-10-23']);
+            expect(b[grp][key].dailyChange.pct).toBeCloseTo(10, 5);
+            expect(b.commodities.btc.history.map((x) => x.date)).toEqual(['2026-10-22', '2026-10-23', '2026-10-24']);
+            global.fetch = jest.fn(async () => ({ ok: true, json: async () => lam('2026-10-26') })); // Monday
+            b = await get('?_fail=polygon');
+            expect(b[grp][key].history.map((x) => x.date)).toEqual(['2026-10-22', '2026-10-23', '2026-10-26']);
+        } finally { global.fetch = realFetch; }
+    });
+
     test('Lambda 10Y/2Y from FRED a session behind -> the newer US Treasury print wins; same date or ?_fail=treasury keeps the Lambda', async () => {
         process.env.LAMBDA_URL = 'https://lambda.test';
         const realFetch = global.fetch;

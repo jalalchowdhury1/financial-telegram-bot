@@ -11,6 +11,14 @@ const monthly = (years) => {
     return out;
 };
 
+test('chgFmt puts a unit on the change chip only: the axis and the tap readout keep the series format', () => {
+    const { container } = render(<MiniChart history={monthly(40)} cadence="monthly" defaultTimeframe="1Y" gradientId="tChg" chgFmt={(v) => `${v.toFixed(2)} pts`} />);
+    expect(container.querySelector('.chart-change').textContent).toBe('▲ 11.00 pts');
+    expect([...container.querySelectorAll('.axis-lbl')].map((t) => t.textContent).join(' ')).not.toMatch(/pts/);
+    fireEvent.click(screen.getByRole('button', { name: '5Y' }));
+    expect(container.querySelector('.chart-change').textContent).toBe('▲ 59.00 pts');
+});
+
 test('cadence="monthly" shows the full 1Y-30Y tab row', () => {
     render(<MiniChart history={monthly(40)} cadence="monthly" />);
     for (const tf of ['1Y', '3Y', '5Y', '10Y', '20Y', '30Y', 'ALL']) {

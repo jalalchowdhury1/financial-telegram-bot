@@ -104,6 +104,14 @@ export function fearGreedTag(closesAsc) {
     return 'NEUTRAL00';
 }
 
+/** The tag in words, for the VIX tips: 'GREED18' -> 'GREED18 = VIX 18% under its 50-day average (FEAR = over it)'. */
+export function vixTagNote(tag) {
+    const m = /^(FEAR|GREED)(\d+)$/.exec(tag || '');
+    if (!m) return '';
+    const greed = m[1] === 'GREED';
+    return `${tag} = VIX ${Number(m[2])}% ${greed ? 'under' : 'over'} its 50-day average (${greed ? 'FEAR = over' : 'GREED = under'} it)`;
+}
+
 /**
  * Fetch VIXCLS from FRED and compute the tag. Throws on any failure (missing
  * key, network/HTTP error, insufficient valid data) — callers decide the

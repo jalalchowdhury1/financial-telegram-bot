@@ -60,7 +60,7 @@ export default function WhatMoved({ spy, fg, extra, vol, history, saved = null, 
                         {m.big && <span aria-hidden="true">⚡</span>}
                         <span className="moved-label">{m.label}</span>
                         <span className="moved-val">{m.text}</span>
-                        {/* a slower feed's move, one business day behind the market date */}
+                        {/* a move on another day than the market date's: a slower feed's, or BTC's weekend */}
                         {m.day && <span className="moved-day">{m.day}</span>}
                     </button>
                 );

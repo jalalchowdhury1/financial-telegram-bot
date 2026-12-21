@@ -1,5 +1,9 @@
 import { render, screen } from '@testing-library/react';
 import CustomIndicatorBar, { aaiiAsOf, aaiiCaption, staleNote } from '../CustomIndicatorBar';
+import { MarkProvider } from '../MarkProvider';
+import { plusMonthsIso } from '../../lib/signalStudy';
+
+const SeriesProvider = ({ series, children }) => <MarkProvider history={null} series={series}>{children}</MarkProvider>;
 
 describe('AAII as-of line', () => {
     test('fresh survey shows its date and source', () => {
@@ -140,8 +144,20 @@ describe('fire rules match v2', () => {
         expect(container.querySelectorAll('.pill-alert')).toHaveLength(0);
         expect(container.textContent).not.toMatch(/outlook/);
     });
-    test('the AAII outlook runs 6 months from the survey, not from today', () => {
-        render(<CustomIndicatorBar loading={false} sheets={{ AAIIDiff: '25.00%', AAII: { ...LIVE_AAII, as_of: '2026-03-12', stale: true } }} />);
-        expect(screen.getByText(/Bullish outlook/).textContent).toBe('🟢 Bullish outlook → Sep 2026');
+    test('the AAII outlook runs 6 months from the survey, not from today, and an expired one is plain Neutral', () => {
+        const asOf = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10);
+        const month = new Date(`${plusMonthsIso(asOf, 6)}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' });
+        const { rerender } = render(<CustomIndicatorBar loading={false} sheets={{ AAIIDiff: '25.00%', AAII: { ...LIVE_AAII, as_of: asOf } }} />);
+        expect(screen.getByText(/Bullish outlook/).textContent).toBe(`🟢 Bullish outlook → ${month}`);
+        rerender(<CustomIndicatorBar loading={false} sheets={{ AAIIDiff: '25.00%', AAII: { ...LIVE_AAII, as_of: '2026-03-12', stale: true } }} />);
+        expect(screen.getByText(/Neutral/).textContent).toBe('⚪ Neutral');
+    });
+    test('as v2: a 20+ run in the sheet keeps the pill bullish after a low week (same until-date)', () => {
+        const day = (n) => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10);
+        const from = day(45), v = Array.from({ length: 46 }, (_, i) => (i >= 2 && i < 14 ? 24 : 1)); // 20+ from 43 to 32 days ago
+        const until = plusMonthsIso(day(43), 6); // one repeated survey value: the run's first day is its last survey
+        const month = new Date(`${until}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' });
+        render(<SeriesProvider series={{ from, v: { aaiiDiff: v } }}><CustomIndicatorBar loading={false} sheets={{ AAIIDiff: '1.00%', AAII: { ...LIVE_AAII, as_of: day(1) } }} /></SeriesProvider>);
+        expect(screen.getByText(/Bullish outlook/).textContent).toBe(`🟢 Bullish outlook → ${month}`);
     });
 });

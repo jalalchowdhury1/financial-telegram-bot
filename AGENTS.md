@@ -651,7 +651,9 @@ answered. Three fixes, each safe on its own:
     route's VIX proxy would repeat the VIX chip; its stale cache is an old move).
   - **Market date** = newest of VIX's as-of and SPY's last chart date. A slower feed
     (FRED DGS10 is a business day behind) may trail it by ONE business day and then shows
-    its weekday on the chip ("10Y +7bp Thu"); further behind, it is dropped.
+    its weekday on the chip ("10Y +7bp Thu"); further behind, it is dropped. A move dated
+    after the market date but not after New York's today (BTC's weekend) is tagged too
+    ("BTC Sun"); a UTC-dated bar past New York's today (BTC on a weekday evening) is not.
   - Backup σ for VIX and F&G: `/api/history` `moves` (history sheet cols AK, BO); F&G
     falls back to `FG_SIGMA_BAKED` = 4.78 (measured from CNN graphdata, 268 days to
     2026-09-25) until col BO has 20 changes.
@@ -941,7 +943,8 @@ is**, one bad field never blanks the page, and every phone line keeps its key nu
    `tiers.tnx/t2y` (one shared CSV, 30 min fetch cache, fault `?_fail=treasury`) and swaps in a
    strictly newer `lastDate`; source log "US Treasury (fresher)". Never replaces a null Lambda value
    (that is the fill path).
-8. **Weekend oil keeps Friday's move.** `dropPhantomBar` drops an off-session last bar that only
+8. **Weekend oil keeps Friday's move.** `dropPhantomBar` (oil, gold, USD/CAD, USD/INR; never BTC,
+   which trades at weekends) drops an off-session last bar that only
    repeats the prior price (CNBC dates Friday's settle Saturday, change 0.00); `cnbcMetricFrom`
    dates such a quote by `settleDate` (`lib/sources.js cnbcQuotes` now passes it). A Sunday-evening
    futures price differs, so it stays.
@@ -976,7 +979,8 @@ is**, one bad field never blanks the page, and every phone line keeps its key nu
 marketExtraTiers, servedFreshness, spyDailyMoveRoute, glance; page.test.js covers fallback-keeps,
 null-refresh, Unavailable, spy-provenance) + `npm run build`. Live: `?_fail=treasury` on
 `/api/market-extra`; Playwright `route()` a 500 / `{value:'#N/A'}` / `_meta.stale` body, check
-the SPY card + glance bar at 390px and desk width.
+the SPY card + glance bar at 390px and desk width. `jest.config.js` runs the gate on
+`Asia/Dhaka` unless `TZ` is set (market maths is New York's whatever the device's clock).
 
 ### 🔸 AAII direct (`/api/aaii` + `lib/aaii.js`) — 2026-09-27
 AAII no longer flows through a Google Sheet. The old chain (sentiment-scraper GHA →

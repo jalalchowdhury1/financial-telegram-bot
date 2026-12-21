@@ -132,6 +132,22 @@ test('collectMoves: a feed 2+ business days behind the market date is dropped, 1
     expect(collectMoves(f, NOW).find((x) => x.key === 'tnx').day).toBeNull();
 });
 
+test('collectMoves: BTC\'s weekend move, newer than Friday\'s market date, carries its own day (20 Dec 2026)', () => {
+    const f = feeds();
+    f.extra.commodities.btc = { current: 84000, dailyChange: { value: -1500, pct: -1.78 }, history: alt(30, 80000, 82000, '2026-09-27'), lastDate: '2026-09-27' };
+    const btc = collectMoves(f, new Date('2026-09-27T16:00:00Z')).find((x) => x.key === 'btc');
+    expect(btc).toMatchObject({ text: '−1.8%', day: 'Sun' });
+    expect(collectMoves(f, new Date('2026-09-27T16:00:00Z')).find((x) => x.key === 'spy').day).toBeNull();
+});
+
+test('collectMoves: BTC\'s bar dated by the UTC day (tomorrow) on a weekday evening in New York gets no day tag', () => {
+    const f = feeds();
+    f.spy.chartHistory = alt(30, 100, 101, '2026-09-28'); // Mon
+    f.extra.commodities.btc = { current: 84000, dailyChange: { value: -1500, pct: -1.78 }, history: alt(30, 80000, 82000, '2026-09-29'), lastDate: '2026-09-29' };
+    const btc = collectMoves(f, new Date('2026-09-29T00:30:00Z')).find((x) => x.key === 'btc'); // Mon 20:30 ET
+    expect(btc).toMatchObject({ text: '−1.8%', day: null });
+});
+
 test('collectMoves: F&G from the VIX proxy or a stale cache is never ranked', () => {
     for (const source of ['Yahoo ^VIX Proxy', 'FRED VIXCLS Proxy', 'Stale Cache', 'Failed', undefined]) {
         const f = feeds();

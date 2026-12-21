@@ -1,4 +1,4 @@
-import { signalEpisodes, signalStudy, spikeStudy, SPIKE_MONTHS, plusMonthsIso, comboSeries, signalStates, SIGNALS, COMBOS } from '../signalStudy';
+import { signalEpisodes, signalStudy, spikeStudy, SPIKE_MONTHS, plusMonthsIso, comboSeries, signalStates, SIGNALS, COMBOS, aaiiOutlook } from '../signalStudy';
 
 // SPY: 100 on Jan 1 2020, +1 every day (a trading day every day keeps the math readable)
 const spy = Array.from({ length: 500 }, (_, i) => ({ date: new Date(Date.UTC(2020, 0, 1 + i)).toISOString().slice(0, 10), price: 100 + i }));
@@ -154,5 +154,25 @@ describe('signalStates', () => {
     it('a young combo is on the card but never pinged', () => {
         expect(COMBOS.filter((c) => c.young).map((c) => c.id)).toEqual(['pf']);
         expect(SIGNALS.map((g) => g.id)).toEqual(['aaii', 'vix', 'fo', 'cu', 'hv', 'pt']);
+    });
+});
+
+// One rule for v2's AAII tile and v1's pill (20 Dec 2026: v1 said 'Neutral → Jun 2027' where v2 said 'Bullish to May 12').
+describe('aaiiOutlook', () => {
+    const days = (start, vals) => vals.map((value, i) => ({ date: new Date(Date.parse(`${start}T00:00:00Z`) + i * 864e5).toISOString().slice(0, 10), value }));
+    const now = Date.parse('2026-12-17T20:00:00Z'); // Thu 15:00 ET
+    it('a 20+ run six weeks ago, today 1.0: bullish to 6 months after its last survey, never neutral', () => {
+        const p = days('2026-11-01', [...Array(4).fill(10), ...Array(7).fill(24.5), ...Array(7).fill(21), ...Array(29).fill(1)]); // 20+ Nov 5-18
+        expect(aaiiOutlook(p, 1, '2026-12-17', { now })).toEqual({ until: '2027-05-12', fired: { on: '2026-11-05', until: '2027-05-12' }, read: true });
+    });
+    it('no 20+ run: nothing open, a fresh read', () => {
+        expect(aaiiOutlook(days('2026-11-01', Array(47).fill(8)), 8, '2026-12-17', { now })).toEqual({ until: null, fired: null, read: true });
+    });
+    it('a 20+ survey speaks for 6 months from its day; a stuck one runs out; undated only when its days are recent', () => {
+        const quiet = days('2026-11-01', Array(47).fill(8));
+        expect(aaiiOutlook(quiet, 25, '2026-12-10', { now }).until).toBe('2027-06-10');
+        expect(aaiiOutlook(quiet, 25, '2026-03-12', { now }).until).toBeNull();
+        expect(aaiiOutlook(quiet, 25, undefined, { now }).until).toBe('2027-06-17');
+        expect(aaiiOutlook([], 25, undefined, { now })).toEqual({ until: null, fired: null, read: false });
     });
 });

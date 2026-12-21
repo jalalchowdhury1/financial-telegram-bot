@@ -1,7 +1,9 @@
 'use client';
 import Delta from './Delta';
-import { useMark } from './MarkProvider';
-import { plusMonthsIso } from '../lib/signalStudy';
+import { useMark, useSeries } from './MarkProvider';
+import { aaiiOutlook } from '../lib/signalStudy';
+import { seriesPoints } from '../lib/marks';
+import { vixTagNote } from '../lib/vixFearGreed';
 
 // "Survey Sep 23 · aaii.com" under the AAII pill; a missed week (> 9 days, set by
 // /api/sheets from lib/aaii.js) turns it into a warning so old data never looks fresh.
@@ -72,6 +74,7 @@ export default function CustomIndicatorBar({ sheets, loading }) {
     // AAII is the only pill that earns a mark: it prints weekly on Thursdays.
     // VIX changes daily, and NotSoBoring / FrontRunner are not in the history sheet.
     const aaiiMark = useMark('aaiiDiff', parseFloat(sheets?.AAIIDiff));
+    const series = useSeries();
     return (
         <div className="indicator-bar">
             <div className={`indicator-pill${!loading && sheets?.NotSoBoring && sheets.NotSoBoring !== 'ON' && sheets.NotSoBoring !== 'N/A' ? ' pill-alert' : ''}`}>
@@ -106,9 +109,8 @@ export default function CustomIndicatorBar({ sheets, loading }) {
                 {!loading && Number.isFinite(parseFloat(sheets?.AAIIDiff)) ? (() => {
                     const val = parseFloat(sheets.AAIIDiff);
                     const isBullish = val >= 20; // as v2, the study and the ping
-                    const asOf = sheets.AAII?.as_of; // 6 months from the survey, not from today
-                    const from = /^\d{4}-\d{2}-\d{2}$/.test(asOf || '') ? asOf : new Date().toLocaleDateString('en-CA');
-                    const dateStr = new Date(`${plusMonthsIso(from, 6)}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' });
+                    const { until } = aaiiOutlook(seriesPoints(series, 'aaiiDiff'), val, sheets.AAII?.as_of); // v2's rule: a 20+ run speaks for 6 months
+                    const dateStr = until && new Date(`${until}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' });
                     return (
                         <>
                             <Delta mark={aaiiMark} className="value" chartKey="aaiiDiff" raw={parseFloat(sheets?.AAIIDiff)}
@@ -118,8 +120,8 @@ export default function CustomIndicatorBar({ sheets, loading }) {
                                 </span>
                             </Delta>
                             {aaiiCaption(sheets?.AAII, sheets.AAIIDiff)}
-                            <div className="pill-detail" style={{ fontSize: '0.68rem', marginTop: '4px', color: isBullish ? 'var(--green)' : 'var(--text-muted)', fontWeight: 600 }}>
-                                {isBullish ? '🟢' : '⚪'} {isBullish ? 'Bullish' : 'Neutral'} outlook → {dateStr}
+                            <div className="pill-detail" style={{ fontSize: '0.68rem', marginTop: '4px', color: until ? 'var(--green)' : 'var(--text-muted)', fontWeight: 600 }}>
+                                {until ? `🟢 Bullish outlook → ${dateStr}` : '⚪ Neutral'}
                             </div>
                             <div className="pill-detail" style={{ fontSize: '0.6rem', color: 'var(--text-muted)', marginTop: '2px' }}>
                                 Bullish for 6 months if over 20%
@@ -131,7 +133,7 @@ export default function CustomIndicatorBar({ sheets, loading }) {
             </div>
             <div className={`indicator-pill${!loading && sheets?.VIX?.current && parseFloat(sheets.VIX.current) >= parseFloat(sheets.VIX.threeMonth) ? ' pill-alert' : ''}`}>
                 <div className="label">
-                    <span className="tooltip-trigger" data-tooltip="VIX above 3-month VIX: panic. Often before a rebound.">
+                    <span className="tooltip-trigger" data-tooltip={`VIX above 3-month VIX: panic. Often before a rebound.${vixTagNote(sheets?.VIX?.fearGreed) ? ` ${vixTagNote(sheets.VIX.fearGreed)}.` : ''}`}>
                         <span className="emoji">🎢</span>VIX<span className="vix-label-sub"> (Current | 3M)</span>
                     </span>
                 </div>

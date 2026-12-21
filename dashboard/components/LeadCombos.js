@@ -16,6 +16,7 @@ import { decodeLong } from '../lib/longHistory';
 import { loadFwd } from './ValuationLens';
 import { COMBOS, comboSeries, signalEpisodes, signalStudy, plusMonthsIso } from '../lib/signalStudy';
 import { fwdDaily } from '../lib/valuation';
+import { todayET } from '../lib/marks';
 
 const FWD = 'fwdPe'; // a leg on FactSet's forward P/E: built here, not a /history file
 const needsFwd = (c) => c.legs.some((l) => l.key === FWD);
@@ -50,8 +51,8 @@ export default function LeadCombos({ spy, waiting, onState }) {
 
     const rows = useMemo(() => {
         if (!files) return null;
-        const today = new Date().toLocaleDateString('en-CA');
-        const recent = new Date(Date.now() - 5 * DAY).toLocaleDateString('en-CA');
+        const today = todayET();
+        const recent = todayET(new Date(Date.now() - 5 * DAY));
         const s = files['spy-daily'].map((p) => ({ date: p.date, price: p.value }));
         const sLive = tail(s, (spy || []).map((p) => ({ date: p.date, price: p.price }))); // to today: a new fire has a start price
         const fwdPts = fwd ? fwdDaily(fwd, sLive).map((d) => ({ date: d.date, value: d.pe })) : [];

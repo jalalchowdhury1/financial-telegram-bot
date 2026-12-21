@@ -2,6 +2,7 @@
 import { useRef } from 'react';
 import ErrorBoundary from './ErrorBoundary';
 import Skeleton from './Skeleton';
+import { fmtDay } from '../lib/chartAxis';
 
 const hasRows = (j) => !!(j && Array.isArray(j.tickers) && j.tickers.length);
 
@@ -205,11 +206,11 @@ function Curve({ curve }) {
             )}
             {curve.stale && (
                 <div className="vol-note" style={{ color: 'var(--orange)' }}>
-                    🕐 Saved copy from {curve.asOf}.
+                    🕐 Saved copy from {fmtDay(curve.asOf)}.
                 </div>
             )}
             {!curve.stale && curve.asOf && (
-                <div className="vol-note vol-asof">{curve.live ? 'Intraday' : `${curve.asOf} close`} · {curveSources(curve.points)}</div>
+                <div className="vol-note vol-asof">{curve.live ? 'Intraday' : `${fmtDay(curve.asOf)} close`} · {curveSources(curve.points)}</div>
             )}
         </div>
     );

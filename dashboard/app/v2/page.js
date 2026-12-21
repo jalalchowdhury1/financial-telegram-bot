@@ -12,7 +12,7 @@ import SpyChart from '../../components/SpyChart';
 import MiniChart from '../../components/MiniChart';
 import { SEVERITY, FRIENDLY, PILL_ENTRIES } from '../../components/JevPills';
 import JevPillModal from '../../components/JevPillModal';
-import { pillWhy } from '../../lib/jevWhy';
+import { pillWhy, recessionChecks } from '../../lib/jevWhy';
 import { FR_OVER, FR_UNDER } from '../../lib/frTriggers';
 import { valuationRow } from '../../components/EconomicIndicatorGrid';
 import { staleLabel } from '../../components/ExtraMarketsGrid';
@@ -24,12 +24,13 @@ import Delta from '../../components/Delta';
 import SignalStudy from '../../components/SignalStudy';
 import VixSpikes, { SPIKE_LINE } from '../../components/VixSpikes';
 import LeadCombos from '../../components/LeadCombos';
-import { plusMonthsIso as plusMonths } from '../../lib/signalStudy';
+import { plusMonthsIso as plusMonths, aaiiOutlook } from '../../lib/signalStudy';
 import { vixYearGeo, vixZone, moveDir } from '../../lib/vixYear';
+import { vixTagNote } from '../../lib/vixFearGreed';
 import MarkChip from '../../components/MarkChip';
 import MarksSheet from '../../components/MarksSheet';
 import { MarkProvider, useMark, useChart, useSeries, collectLiveValues } from '../../components/MarkProvider';
-import { seriesPoints } from '../../lib/marks';
+import { seriesPoints, todayET } from '../../lib/marks';
 import { lastInversion } from '../../lib/horsemenRunup';
 import BackPill from '../../components/BackPill';
 import { jumpToCard } from '../../components/WhatMoved';
@@ -66,6 +67,8 @@ const FG_ZONES = [
 ];
 const RSI_ZONES = [{ to: 30, tone: 'good' }, { to: 70, tone: 'flat' }, { to: 100, tone: 'bad' }];
 const fgTone = (s) => (s < 25 ? 'bad' : s < 45 ? 'caution' : s < 55 ? 'flat' : 'good');
+// the units on a chart's change chip (the series' own value format stays on its axis and readout)
+const PTS = (v) => `${v.toFixed(2)} pts`, USD = (v) => `$${v.toFixed(2)}`, TIMES = (v) => `${v.toFixed(2)}×`;
 const signed = (v, d = 2) => `${v >= 0 ? '+' : '−'}${Math.abs(v).toFixed(d)}`;
 const usd = (v) => `$${v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 // Same bands as the Volatility table: 90+ panic, 70+ rich, 10 or under cheap.
@@ -502,7 +505,7 @@ function Taka({ extra, loading }) {
     const all = useMemo(() => {
         const pts = sheet?.points?.length ? [...joinLong(sheet.points, baked, null)] : [...(baked || [])];
         if (Number.isFinite(live) && !fx.stale && pts.length) { // a last-good copy is not today's rate
-            const today = new Date().toLocaleDateString('en-CA'); // the local calendar day, as the sheet dates it
+            const today = todayET(); // New York's day, as the sheet dates it (not the phone's: Dhaka is a day ahead each evening)
             const last = pts[pts.length - 1];
             if (last.date >= today) pts[pts.length - 1] = { ...last, value: live }; else pts.push({ date: today, value: live });
         }
@@ -552,7 +555,7 @@ function Taka({ extra, loading }) {
             </div>
             <div className="v2-taka-top">
                 <span className="v2-taka-now">{cur.toFixed(2)}</span>
-                <span className={`v2-taka-chg tone-${up ? 'good' : 'bad'}`}>{up ? '▲' : '▼'} {cur / start >= 2 ? `${(cur / start).toFixed(1)}×` : `${signed((cur / start - 1) * 100, 1)}%`} <small>{id === 'All' ? `since ${view[0].date.slice(0, 4)}` : id}</small></span>
+                <span className={`v2-taka-chg tone-${up ? 'good' : 'bad'}`}>{up ? '▲' : '▼'} {cur / start >= 2 ? `${(cur / start).toFixed(1)}×` : `${Math.abs((cur / start - 1) * 100).toFixed(1)}%`} <small>{id === 'All' ? `since ${view[0].date.slice(0, 4)}` : id}</small></span>
                 {fx?.stale && <span className="v2-flag" title="Live sources failed: last good value">🕐 {staleLabel(fx.savedAt)}</span>}
                 {cagr != null && <span className="v2-taka-cagr" title={`The steady yearly rise from ${start.toFixed(2)} to ${cur.toFixed(2)} over ${(T / 31557600000).toFixed(1)} years (dashed line)`}>{signed(cagr * 100, 1)}%/yr</span>}
                 {cur.toFixed(2) === ath.value.toFixed(2) || cur > ath.value
@@ -955,27 +958,10 @@ function Signals({ sheets, spy, loading, old, onState, onToday }) {
     const frRead = !!fr && fr !== 'N/A'; // the route says N/A when unread
 
     const aaiiPts = useMemo(() => (Number.isFinite(aaii) ? [...(aaiiHist?.points || []), { value: aaii }] : []), [aaiiHist, aaii]);
-    // The latest 20+ reading (daily rows repeat each weekly survey): it fired on the run's first day, and speaks for 6 months after its last survey.
-    // From the sheet's own days, not the chart: the chart is off when this week's survey is far from the sheet's last.
-    const fired = useMemo(() => {
-        const p = aaiiDays;
-        let j = p.length - 1;
-        while (j >= 0 && !(p[j].value >= AAII_LINE)) j--;
-        if (j < 0) return null;
-        let i = j;
-        while (i > 0 && p[i - 1].value >= AAII_LINE) i--;
-        while (j > i && p[j - 1].value === p[j].value) j--;
-        return { on: p[i].date, until: plusMonths(p[j].date, AAII_MONTHS) };
-    }, [aaiiDays]);
-    const today = new Date().toLocaleDateString('en-CA'); // the local calendar day (a UTC date turns over at ~8 pm ET)
-    // A quiet reading counts only when it is today's: the sheet's AAII days reach the last 5 (a missed fire hides in an
-    // older one), and VIX is neither last visit's saved copy nor a value the server marked stale.
-    const recent = new Date(Date.now() - 5 * 864e5).toLocaleDateString('en-CA');
-    const aaiiRead = Number.isFinite(aaii) && aaiiDays.at(-1)?.date >= recent;
-    // A 20+ speaks for 6 months from its survey day (AAII.as_of, as v1), so a stuck one runs out; undated, only a reading from the last 5 days.
-    const aaiiFrom = /^\d{4}-\d{2}-\d{2}$/.test(sheets?.AAII?.as_of || '') ? sheets.AAII.as_of : aaiiRead ? today : null;
-    const nowUntil = Number.isFinite(aaii) && aaii >= AAII_LINE && aaiiFrom ? plusMonths(aaiiFrom, AAII_MONTHS) : null;
-    const bullUntil = nowUntil && nowUntil >= today ? nowUntil : fired && fired.until >= today ? fired.until : null;
+    // AAII's outlook (lib/signalStudy aaiiOutlook, shared with v1): the latest 20+ run in the sheet's own days, or a 20+ survey, speaks for 6 months.
+    // A quiet reading counts only when it is today's (the sheet's AAII days reach the last 5: a missed fire hides in an older one),
+    // and VIX is neither last visit's saved copy nor a value the server marked stale.
+    const { fired, read: aaiiRead, until: bullUntil } = aaiiOutlook(aaiiDays, aaii, sheets?.AAII?.as_of, { line: AAII_LINE, months: AAII_MONTHS });
     const fresh = (fields) => !old && !staleNote(sheets, fields);
     const vixRead = Number.isFinite(vixCur) && vix3m > 0 && fresh(['vixCurrent', 'vixThreeMonth']);
     // FrontRunner's nearest RSI trigger as a share of its line (1 = trips): over ones hedge, under ones buy the dip.
@@ -1050,7 +1036,8 @@ function Signals({ sheets, spy, loading, old, onState, onToday }) {
             viz: aaiiPts.length > 6 && <TriggerLine points={aaiiPts} line={AAII_LINE} tag={`${AAII_LINE}%`} tone="good" />,
         },
         {
-            key: 'vix', label: 'VIX / 3M', tip: 'VIX above 3-month VIX: panic. Often before a rebound. Tap for the proof.',
+            key: 'vix', label: 'VIX / 3M',
+            tip: `VIX above 3-month VIX: panic. Often before a rebound.${Number.isFinite(vixCur) && vix3m > 0 ? ` ${(vixCur / vix3m).toFixed(2)} = VIX ÷ VIX 3M${vixTagNote(sheets?.VIX?.fearGreed) ? `; ${vixTagNote(sheets.VIX.fearGreed)}` : ''}.` : ''} Tap for the proof.`,
             alert: Number.isFinite(vixCur) && vixCur >= vix3m, open: Number.isFinite(vixCur) && vix3m > 0 ? () => setStudy('vix') : null,
             value: Number.isFinite(vixCur) ? (
                 <span className="v2-pair">
@@ -1123,7 +1110,7 @@ function RegimeRow({ data }) {
                 if (!p) return null;
                 const at = SEVERITY[p.verdict]?.order ?? -1;
                 return (
-                    <button key={key} type="button" className={`v2-rg tone-${RG_TONE[at] || 'quiet'}`} onClick={() => setOpen(key)} title={pillWhy(data, key) || p.reason || undefined}>
+                    <button key={key} type="button" className={`v2-rg tone-${RG_TONE[at] || 'quiet'}`} onClick={() => setOpen(key)} title={[pillWhy(data, key) || p.reason, key === 'recession' && recessionChecks(data)].filter(Boolean).join(' · ') || undefined}>
                         <span className="v2-rg-k">{label[key]}</span>
                         <span className="v2-rg-v">{FRIENDLY[p.verdict] || p.verdict}</span>
                         <span className="v2-rg-scale" aria-hidden="true">
@@ -1243,8 +1230,15 @@ function SectionNav({ glance }) {
     const [pill, setPill] = useState(null); // the lit tab's box: one pill slides between tabs
     useEffect(() => {
         const place = () => {
-            const b = rowRef.current?.querySelector('.is-active');
-            if (b?.offsetWidth) setPill({ x: b.offsetLeft, y: b.offsetTop, w: b.offsetWidth, h: b.offsetHeight });
+            const row = rowRef.current;
+            const b = row?.querySelector('.is-active');
+            if (!b?.offsetWidth) return;
+            setPill({ x: b.offsetLeft, y: b.offsetTop, w: b.offsetWidth, h: b.offsetHeight });
+            // phone: the row is wider than the screen, so slide it until the lit tab is in view
+            if (b.offsetLeft < row.scrollLeft || b.offsetLeft + b.offsetWidth > row.scrollLeft + row.clientWidth) {
+                const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+                row.scrollTo?.({ left: b.offsetLeft - 16, behavior: reduce ? 'auto' : 'smooth' });
+            }
         };
         place();
         document.fonts?.ready?.then(place);
@@ -1455,7 +1449,7 @@ export default function DashboardV2() {
                                     </ErrorBoundary>
                                 </div>
                             </Slot>
-                            <Slot jump="Volatility" title="Volatility" tip="VIX over the past year on its fear zones: under 15 calm, 20+ nervous, 30+ fear. Dotted = how much SPY really moved (1 month): green when SPY rose that month, red when it fell, gray within 1%. After spikes = what SPY did after every VIX 30+. More = the full table." span={5} more
+                            <Slot jump="Volatility" title="Volatility" tip="VIX over the past year on its fear zones: under 15 calm, 20+ nervous, 30+ fear. Dotted = SPY moved: how much SPY really swung over the last 21 sessions, on VIX's scale; its ▲/▼ = SPY's price change over those 21 sessions: green up, red down, gray within 1%. After spikes = what SPY did after every VIX 30+. More = the full table." span={5} more
                                 action={<SpikesButton vol={vol} spy={spy} />}>
                                 <div className="card v2-ivcard" data-cached={saved('vol')}>
                                     <div className="card-header" />
@@ -1494,19 +1488,19 @@ export default function DashboardV2() {
                                 <FredTile fred={fred} metric="yieldCurve" title="Yield curve" jump="Yield curve" markKey="yieldCurve" refreshTick={refreshTick} waiting={pending.fred} onRetry={refreshNow}
                                     tip="10-year minus 2-year. Below 0 = classic recession warning."
                                     fmt={(v) => `${signed(v)}%`} tone={(v) => (v >= 0 ? 'good' : 'bad')}
-                                    chart={{ color: '#9fb4c7', gradientId: 'v2Yield', showZero: true, nice: true, inverted: 'rgba(251,191,36,0.2)' }} />
+                                    chart={{ color: '#9fb4c7', gradientId: 'v2Yield', chgFmt: PTS, showZero: true, nice: true, inverted: 'rgba(251,191,36,0.2)' }} />
                                 <FredTile fred={fred} metric="profitMargin" title="Profit margin" jump="Profit margin" markKey="profitMargin" refreshTick={refreshTick} waiting={pending.fred} onRetry={refreshNow}
                                     tip="Corporate profits ÷ GDP. High = pricing power."
                                     fmt={(v) => `${v.toFixed(2)}%`} tone={() => 'flat'}
-                                    chart={{ color: '#9fb4c7', gradientId: 'v2Profit', nice: true }} />
+                                    chart={{ color: '#9fb4c7', gradientId: 'v2Profit', chgFmt: PTS, nice: true }} />
                                 <FredTile fred={fred} metric="spEps" title="S&P 500 EPS" jump="S&P 500 EPS" markKey={undefined} refreshTick={refreshTick} waiting={pending.fred} onRetry={refreshNow}
                                     tip="S&P 500 earnings per share, last 12 months. History in today's dollars."
                                     fmt={(v) => `$${v.toFixed(2)}`} tone={() => 'flat'}
-                                    chart={{ color: '#9fb4c7', gradientId: 'v2Eps', cadence: 'monthly', nice: true }} />
+                                    chart={{ color: '#9fb4c7', gradientId: 'v2Eps', chgFmt: USD, cadence: 'monthly', nice: true }} />
                                 <FredTile fred={fred} metric="quitsLayoffs" title="Quits ÷ layoffs" jump="Quits ÷ layoffs" markKey={undefined} refreshTick={refreshTick} waiting={pending.fred} onRetry={refreshNow}
                                     tip="People quitting ÷ people laid off (JOLTS). High = workers feel safe to leave."
                                     fmt={(v) => `${v.toFixed(2)}x`} tone={() => 'flat'}
-                                    chart={{ color: '#9fb4c7', gradientId: 'v2Quits', cadence: 'monthly', nice: true }} />
+                                    chart={{ color: '#9fb4c7', gradientId: 'v2Quits', chgFmt: TIMES, cadence: 'monthly', nice: true }} />
                                 <MoreButton open={trioOpen} onClick={toggleTrio} className="v2-trio-more" />
                             </div>
                         </div>
@@ -1526,7 +1520,7 @@ export default function DashboardV2() {
 
                     <Section id="crowd" title="Crowd">
                         <div className="v2-grid">
-                            <Slot jump="Polymarket" title="Polymarket" span={12} more>
+                            <Slot jump="Polymarket" title={<>Polymarket<span className="v2-slot-cap">30d change</span></>} span={12} more>
                                 <ErrorBoundary resetKey={refreshTick}><PolymarketTable refreshKey={refreshTick} bust={f.bustKey} short /></ErrorBoundary>
                             </Slot>
                         </div>

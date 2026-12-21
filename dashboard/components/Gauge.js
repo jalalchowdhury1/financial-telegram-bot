@@ -30,9 +30,9 @@ export default function Gauge({ score, segments, size = 240, labels }) {
             />
             {/* Colored segments */}
             {segments.map(({ start, end, color }, i) => {
-                // Convert 0-100 score range to 0-180 degrees
-                const startAngle = (start / 100) * 180;
-                const endAngle = (end / 100) * 180;
+                // Convert 0-100 score range to 0-180 degrees, 0 on the left like the needle and labels
+                const startAngle = 180 - (end / 100) * 180;
+                const endAngle = 180 - (start / 100) * 180;
                 return (
                     <path
                         key={i}

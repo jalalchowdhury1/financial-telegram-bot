@@ -1,4 +1,4 @@
-import { pillWhy, WHY_LABELS } from '../jevWhy';
+import { pillWhy, WHY_LABELS, recessionChecks } from '../jevWhy';
 import { PILLS, pillFactors } from '../jevBrief';
 import live from './fixtures/jev-pills-2026-10-04.json';
 
@@ -168,5 +168,16 @@ describe('pillWhy — missing inputs are never counted as calm', () => {
         expect(why(data(), 'recession')).toBe('0 of 4 warnings tripped');
         expect(why(data(), 'regime')).toBe('✓ uptrend, greed, credit easing');
         expect(why(data(), 'conflict')).toBe('All 4 pairs agree');
+    });
+});
+
+describe('recessionChecks — the pill names its own four, so its "of 4" is not read as the Horsemen count', () => {
+    test('built from the rows\' labels, short names', () => {
+        expect(recessionChecks(live)).toBe('checks Sahm, curve, claims, NFCI');
+        expect(recessionChecks({ factors: pillFactors(data()) })).toBe('checks Sahm, curve, claims, NFCI');
+    });
+    test('no rows -> nothing', () => {
+        expect(recessionChecks({})).toBeNull();
+        expect(recessionChecks({ factors: { recession: { rows: [] } } })).toBeNull();
     });
 });

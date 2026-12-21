@@ -153,6 +153,10 @@ test('Earnings view: SPY\'s move drawn as earnings × P/E, bars that add up on a
     const { container } = render(<SpyChart chartHistory={bars(302, 600)} current={630} lenses={{ peNow: null }} />);
     fireEvent.click(screen.getByRole('tab', { name: 'Earnings' }));
     const split = await screen.findByRole('img', { name: /^Since / });
+    // the tab says its period (forward EPS over a year), so it never reads as the Economy card's trailing y/y
+    const tab = screen.getByRole('tab', { name: 'Earnings' });
+    expect(tab.textContent).toMatch(/^Earnings[+−]\d+% 1y$/);
+    expect(tab.title).toBe('Forward earnings, change over the last year');
     // SPY 603.4 → 630.1 while the P/E went 22 → 19.0: earnings did more than all of it
     expect(split.getAttribute('aria-label')).toBe('Since Jan 1, 2026: earnings +21%, P/E −14%, SPY +4%');
     expect(split.textContent).toBe('Earnings+21%× P/E−14%= SPY+4.4%');
@@ -187,4 +191,10 @@ test('Fwd P/E lens: round y ticks, start → end up top, SPY 6 months later on t
     render(<SpyChart chartHistory={later} current={630} lenses={{ peNow: null }} />);
     fireEvent.click(screen.getByRole('tab', { name: 'Fwd P/E' }));
     await waitFor(() => expect(screen.getByText('━ Fwd P/E · est. since Sep 18')).toBeTruthy());
+});
+
+test('the cross chip dates itself in the page\'s style ("Jul 1, 2026"), not raw ISO', () => {
+    const b = bars(302, 600).map((p, i) => ({ ...p, ma50: p.price + (i >= 200 ? 1 : -1) })); // the 50 crosses over the 200 on bar 200
+    render(<SpyChart chartHistory={b} current={630} />);
+    expect(screen.getByText(/Golden Cross —/).textContent).toBe('✨ Golden Cross — Jun 16, 2026'); // bar 200 of 302 ending Sep 25
 });

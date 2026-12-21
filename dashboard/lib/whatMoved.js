@@ -192,7 +192,7 @@ export const fmtLevel = (v) => v.toLocaleString('en-US', { maximumFractionDigits
 
 /**
  * @returns {Array<{key,label,unit,jump,value,prev,delta,z,big,text,day}>} biggest first, ≤ TOP_N.
- *   `day` = the move's weekday when it trails the market date, else null.
+ *   `day` = the move's weekday when it is not the market date's (a slower feed behind it, or BTC's weekend ahead of it, never a UTC-dated bar past New York's today), else null.
  */
 export function collectMoves(feeds = {}, now = new Date()) {
     const today = todayET(now);
@@ -208,7 +208,7 @@ export function collectMoves(feeds = {}, now = new Date()) {
         const lag = m.key !== 'spy' && r.date && market && r.date < market ? bizDaysBetween(r.date, market) : 0;
         if (lag > MAX_LAG_BIZ_DAYS) continue;
         const z = Math.abs(r.delta) / r.sigma;
-        out.push({ ...m, value: r.value, prev: r.prev, delta: r.delta, z, big: z >= BIG_Z, text: fmtMove(r.delta, m.unit), day: lag ? weekday(r.date) : null });
+        out.push({ ...m, value: r.value, prev: r.prev, delta: r.delta, z, big: z >= BIG_Z, text: fmtMove(r.delta, m.unit), day: m.key !== 'spy' && r.date && market && r.date !== market && r.date <= today ? weekday(r.date) : null });
     }
     return out.sort((a, b) => b.z - a.z).slice(0, TOP_N);
 }

@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import Skeleton from './Skeleton';
 import JevPillModal from './JevPillModal';
-import { pillWhy } from '../lib/jevWhy';
+import { pillWhy, recessionChecks } from '../lib/jevWhy';
 
 export const SEVERITY = {
     'risk-on':      { badge: 'badge-green',  order: 0 },
@@ -157,6 +157,7 @@ export default function JevPills({ data, loading }) {
                     } else {
                         title = p.reason;
                     }
+                    if (key === 'recession' && recessionChecks(data)) title = [title, recessionChecks(data)].filter(Boolean).join(' · ');
 
                     // One quiet line from this pill's fired factor rows (the title above
                     // is hover-only, which an iPhone never shows). No rows -> no line.

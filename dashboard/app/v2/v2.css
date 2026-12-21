@@ -110,7 +110,7 @@ body:has(.v2) { background: #0b0c0e; }
 .v2-updated { font-size: 12.5px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
 .v2-updated.is-saved { color: var(--warn); }
 .v2-refresh {
-  width: 32px; height: 32px; border-radius: 999px;
+  width: 32px; height: 32px; border-radius: 999px; flex-shrink: 0; /* the chip ellipsizes first, never the button */
   display: inline-grid; place-items: center;
   background: transparent; border: 1px solid var(--line-2); color: var(--ink-2);
   cursor: pointer; transition: color .2s, border-color .2s, transform .1s;
@@ -167,10 +167,10 @@ body:has(.v2) { background: #0b0c0e; }
 }
 /* today in one line: what's firing, else the closest signal; each part taps to its card */
 .v2-today {
-  display: flex; align-items: center; gap: 8px; min-height: 18px; padding-top: 22px; margin-bottom: -14px;
+  display: flex; align-items: center; gap: 8px; min-height: 18px; padding: 22px 0 8px; margin-bottom: -22px;
   white-space: nowrap; overflow-x: auto; scrollbar-width: none; font: 500 13px var(--sans); color: var(--ink-2);
 }   /* a long line scrolls sideways, never cut: the date at its end is the point */
-.v2-today button { flex: none; padding: 0; border: 0; background: none; font: inherit; color: inherit; cursor: pointer; }
+.v2-today button { flex: none; padding: 8px 0; margin: -8px 0; border: 0; background: none; font: inherit; color: inherit; cursor: pointer; }   /* a 33 px tap strip; the line's 8 px bottom padding (taken back by its margin) keeps the strip unclipped */
 .v2-today button:hover { color: var(--ink); }
 .v2-today > :is(span, button) + button::before { content: '·'; margin-right: 8px; color: var(--ink-3); }
 .v2-today button i { font-style: normal; color: var(--ink-3); }
@@ -376,6 +376,7 @@ body:has(.v2) { background: #0b0c0e; }
   font-size: 14px; font-weight: 600; letter-spacing: -0.01em; white-space: nowrap;
 }
 .v2-slot-title .tooltip-trigger { pointer-events: auto; }
+.v2-slot-cap { margin-left: 8px; font-size: 12px; font-weight: 400; letter-spacing: 0; color: var(--ink-3); }   /* what the tiles' ▲/▼ number is (Polymarket: closed, the table's own caption is hidden) */
 .v2-slot > .card, .v2-slot > div > .card { height: 100%; }
 .v2-slot .card-header h2 { display: none; }
 .v2-slot .card-header { justify-content: flex-end; min-height: 22px; }
@@ -469,7 +470,7 @@ body:has(.v2) { background: #0b0c0e; }
   .v2-phone-clock .econ-line { font-size: 12px; color: var(--ink-3); margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .v2-main { padding: 0 16px 32px; }
   .v2-hero { padding-top: 16px; gap: 12px; }
-  .v2-today { padding-top: 14px; margin-bottom: -4px; font-size: 12.5px; }
+  .v2-today { padding-top: 14px; margin-bottom: -12px; font-size: 12.5px; }
   .v2-hero-spy, .v2-gauge-block { padding: 20px; }
   .v2-gauge-block.is-rsi { padding: 16px 20px; }
   .v2-hero-price-row { gap: 12px; }
@@ -532,6 +533,9 @@ body:has(.v2) { background: #0b0c0e; }
 /* filler badges that only restate the title go; status badges (Hardening, 1 of 4, 7/8) stay */
 .v2-slot .card-header :is(.badge-blue, .badge-purple, .badge-gray) { display: none; }
 .v2-slot-title { max-width: calc(100% - 200px); overflow: hidden; text-overflow: ellipsis; }
+.v2-slot-title:has(.tooltip-trigger:hover, .tooltip-open) { overflow: visible; }   /* else its tip is clipped to nothing */
+.v2-slot-title .tooltip-trigger.tooltip-open::after { left: 0; right: auto; }   /* titles sit at the card's left: open rightwards, on screen */
+.v2-slot-title .tooltip-trigger.tooltip-open::before { left: 15px; right: auto; }
 
 /* never two lines: Polymarket questions, recession chips, the mark chip */
 .v2 :is(.pm-tile-title, .pm-title, .pm-tile-label, .pm-out-label) {
@@ -607,6 +611,23 @@ body:has(.v2) { background: #0b0c0e; }
 
 /* ---------- panels, not boxes: cells split by hairlines (signals, regime, the read on phone) ---------- */
 .v2-signals { gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; }
+.v2-signals:has(.tooltip-trigger:hover, .tooltip-open) { overflow: visible; }   /* a tile's tip is taller than the one-row strip at 1440: let it out while it shows */
+html.sheet-open .v2-signals .tooltip-trigger.tooltip-open::after,
+html.sheet-open .v2-signals .tooltip-trigger.tooltip-open::before { display: none; }   /* a tile's tap opens its proof sheet: never float the tip over it */
+/* the corner tiles round themselves too, so the strip keeps its round corners while a tip is let out */
+.v2-signals > .v2-signal:nth-child(1) { border-radius: calc(var(--r) - 1px) 0 0 calc(var(--r) - 1px); }
+.v2-signals > .v2-signal:nth-child(4) { border-radius: 0 calc(var(--r) - 1px) calc(var(--r) - 1px) 0; }
+@media (max-width: 1080px) {
+  .v2-signals > .v2-signal:nth-child(1) { border-radius: calc(var(--r) - 1px) 0 0 0; }
+  .v2-signals > .v2-signal:nth-child(2) { border-radius: 0 calc(var(--r) - 1px) 0 0; }
+  .v2-signals > .v2-signal:nth-child(3) { border-radius: 0 0 0 calc(var(--r) - 1px); }
+  .v2-signals > .v2-signal:nth-child(4) { border-radius: 0 0 calc(var(--r) - 1px) 0; }
+}
+@media (max-width: 360px) {
+  .v2-signals > .v2-signal:nth-child(1) { border-radius: calc(var(--r) - 1px) calc(var(--r) - 1px) 0 0; }
+  .v2-signals > .v2-signal:is(:nth-child(2), :nth-child(3)) { border-radius: 0; }
+  .v2-signals > .v2-signal:nth-child(4) { border-radius: 0 0 calc(var(--r) - 1px) calc(var(--r) - 1px); }
+}
 .v2-signal { border: 0; border-radius: 0; background: var(--surface); }
 .v2-signal.is-alert { border: 0; box-shadow: none; background: linear-gradient(rgba(227, 168, 87, 0.05), rgba(227, 168, 87, 0.05)), var(--surface); }
 .v2-signal.is-alert .v2-signal-label::before {
@@ -633,8 +654,8 @@ body:has(.v2) { background: #0b0c0e; }
 
 @media (max-width: 640px) {
   .v2-tabs-row { -webkit-mask-image: linear-gradient(90deg, #000 82%, transparent); mask-image: linear-gradient(90deg, #000 82%, transparent); }
-  /* the fresh-print chip gets the room; the time ago stays when it is a saved copy */
-  .v2-top-right:has(.mark-chip) .v2-updated:not(.is-saved) { display: none; }
+  /* the fresh-print chip gets the room; the time ago stays when it is a saved copy or old (amber: refreshes failing) */
+  .v2-top-right:has(.mark-chip) .v2-updated:not(.is-saved):not(:has(.is-old)) { display: none; }
   .v2 .mark-chip { max-width: 230px; }
 
   .v2-readout { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; background: var(--line); }
@@ -838,10 +859,11 @@ body:has(.v2) { background: #0b0c0e; }
 .v2-taka-cagr { align-self: center; padding: 2px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--ink); background: var(--surface-2); border: 1px dashed var(--line-2); }
 .v2-taka-pace { fill: none; stroke: var(--ink-3); stroke-width: 1; stroke-dasharray: 3 4; vector-effect: non-scaling-stroke; }
 .v2-taka .card-header { margin-bottom: 4px; }
-.v2-taka-tfs { display: flex; gap: 2px; margin-right: -7px; overflow-x: auto; scrollbar-width: none; }
-.v2-taka-tfs button { all: unset; flex: none; cursor: pointer; padding: 2px 7px; border-radius: 6px; font: 500 11.5px var(--sans); font-variant-numeric: tabular-nums; color: var(--ink-3); }
+.v2-taka-tfs { display: flex; gap: 2px; margin: -7px -7px -7px 0; overflow-x: auto; scrollbar-width: none; }
+.v2-taka-tfs button { all: unset; flex: none; cursor: pointer; padding: 2px 7px; border: 7px solid transparent; border-inline: 0; background-clip: padding-box; border-radius: 6px / 13px; font: 500 11.5px var(--sans); font-variant-numeric: tabular-nums; color: var(--ink-3); }   /* see-through 7 px top and bottom: a 33 px tap strip, the lit chip drawn as before, and the row's -7 px margins keep the card as tall as before */
 .v2-taka-tfs button:hover { color: var(--ink-2); }
-.v2-taka-tfs button.is-on { color: var(--ink); background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line-2); }
+.v2-taka-tfs button.is-on { color: var(--ink); background: var(--surface-2) padding-box; box-shadow: inset 0 0 0 1px var(--line-2); }
+.v2-taka-tfs button:focus-visible { outline-offset: -7px; }   /* the ring hugs the drawn chip, not its see-through tap strip */
 .v2-taka-plot { position: relative; height: 140px; margin-left: 30px; color: var(--up); cursor: crosshair; touch-action: pan-y; }
 .v2-taka.is-down .v2-taka-plot { color: var(--down); }
 .v2-taka-plot svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
@@ -1069,7 +1091,7 @@ body:has(.v2) { background: #0b0c0e; }
 .v2-aa-tfs button.is-on { color: var(--ink); background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line-2); }
 .v2-aa-close { all: unset; position: relative; flex: none; cursor: pointer; width: 28px; height: 28px; display: grid; place-items: center; border-radius: 8px; color: var(--ink-3); font-size: 18px; }
 .v2-aa-close:hover { color: var(--ink); background: var(--surface-2); }
-.v2-aa-close:focus-visible { outline: 1px solid var(--line-2); }   /* all: unset took the ring away; a keyboard user lands here when a sheet opens */
+.v2-aa-close:focus-visible, .v2-taka-tfs button:focus-visible, .v2-aa-tfs button:focus-visible { outline: 1px solid var(--line-2); }   /* all: unset took the ring away; a keyboard user lands here when a sheet opens */
 .v2-aa-wait { height: 360px; border-radius: 10px; background: linear-gradient(90deg, var(--surface-2), rgb(255 255 255 / .04), var(--surface-2)); background-size: 200% 100%; animation: v2-aa-shine 1.2s linear infinite; }
 @keyframes v2-aa-shine { to { background-position: -200% 0; } }
 
@@ -1364,8 +1386,8 @@ body:has(.v2) { background: #0b0c0e; }
 .v2-cb-now.is-half { color: var(--ink); }
 .v2-cb-now.tone-good { font-weight: 600; }
 .v2-cb-foot { display: flex; justify-content: flex-end; margin-right: -8px; }
-.v2-cb-recbtn { all: unset; cursor: pointer; padding: 5px 8px; border-radius: 6px; font: 500 11.5px var(--sans); color: var(--ink-3); white-space: nowrap; }
-.v2-cb-recbtn:hover:not(:disabled) { color: var(--ink); background: rgb(255 255 255 / .05); }
+.v2-cb-recbtn { all: unset; cursor: pointer; padding: 5px 8px; border: 4px solid transparent; border-inline: 0; margin: -4px 0; background-clip: padding-box; border-radius: 6px / 10px; font: 500 11.5px var(--sans); color: var(--ink-3); white-space: nowrap; }
+.v2-cb-recbtn:hover:not(:disabled) { color: var(--ink); background: rgb(255 255 255 / .05) padding-box; }
 .v2-cb-recbtn:focus-visible { outline: 1px solid var(--line-2); }
 .v2-cr-scroll { overflow-x: auto; }
 .v2-cr-row { all: unset; }
@@ -1713,6 +1735,7 @@ body:has(.v2) { background: #0b0c0e; }
   .v2-taka-tfs { max-width: calc(100% - 80px); }   /* clear of the USD/BDT title */
   .v2-score-bar, .v2-cb-young { display: none; }   /* the 7/8 stays; the bar ran through "checklist" */
   .v2-slot-title { max-width: calc(100% - 180px); font-size: 13px; }   /* "Recession watch", "Global markets" whole */
+  .v2-slot-cap { display: none; }   /* no room beside the title at 320: the tiles' hover title still says it */
   /* lead combos: the name gets the first line, the record and the state the second, one leg per line: no number cut */
   .v2-cb-row { grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "name name" "rec now" "legs legs"; row-gap: 8px; }
   .v2-cb-legs { grid-template-columns: minmax(0, 1fr); gap: 10px; }

@@ -1,3 +1,7 @@
+// The market maths is New York's whatever the device's clock says, so the gate runs east of UTC
+// (Dhaka, UTC+6) while every live check on the dev machine runs in New York time. An outer TZ still wins.
+process.env.TZ = process.env.TZ || 'Asia/Dhaka';
+
 const nextJest = require('next/jest')
 
 const createJestConfig = nextJest({

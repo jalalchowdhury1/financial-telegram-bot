@@ -158,6 +158,13 @@ const COMPOSE = {
     },
 };
 
+/** The recession pill's own inputs by short name ('Sahm, curve, claims, NFCI'), for its hover title:
+ *  its 'of 4' is not the Horsemen's 'of 4' (claims y/y, Sahm, curve, bankruptcies). No rows -> null. */
+export function recessionChecks(data) {
+    const rows = data?.factors?.recession?.rows;
+    return Array.isArray(rows) && rows.length ? `checks ${rows.map((r) => SHORT[r?.label] || r?.label).filter(Boolean).join(', ')}` : null;
+}
+
 export function pillWhy(data, pill) {
     const f = data?.factors?.[pill];
     const rows = Array.isArray(f?.rows) ? f.rows.filter((r) => r && typeof r.label === 'string') : [];

@@ -1130,6 +1130,13 @@ body::before {
     right: 15px;
   }
 }
+/* phones: an open pill tip hangs from its pill (2 columns), not its short label, so it stays on screen */
+@media (max-width: 640px) {
+  .indicator-pill .tooltip-trigger.tooltip-open { position: static; }
+  .indicator-pill:has(.tooltip-open) { position: relative; z-index: 20; }   /* above the rows under it */
+  .indicator-pill:nth-child(odd) .tooltip-trigger.tooltip-open::after { left: 0; right: auto; }
+  .indicator-pill:nth-child(odd) .tooltip-trigger.tooltip-open::before { left: 15px; right: auto; }
+}
 /* ========================================
    FRESH PRINT MARKS
    Marks a number whose change is NEWS: a filled dot for a new print, a chevron
