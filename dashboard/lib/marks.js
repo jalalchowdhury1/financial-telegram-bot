@@ -47,7 +47,7 @@ export const SHEET_METRICS = {
     rentIndex:       { col: 18, kind: 'print', rate: 0.03, label: 'US Median Rent' },
     mortgagePayment: { col: 19, kind: 'print', rate: 0.16, label: 'Est. Monthly Mortgage' },
     mortgageRate:    { col: 20, kind: 'print', rate: 0.15, label: '30-Yr Mortgage Rate' },
-    atnhpi:          { col: 33, kind: 'print', rate: 0.00, label: 'US House Price Index' },
+    atnhpi:          { col: 33, kind: 'print', rate: 0.00, label: 'Providence House Price Index' },
     aaiiDiff:        { col: 35, kind: 'print', rate: 0.13, label: 'AAII Diff' },
 
     // ── move: daily, but a 2σ day is still worth a glance ───────────────────

@@ -163,7 +163,7 @@ export default function ExtraMarketsGrid({ data, loading, onRetry }) {
             data: commodities.cl, prefix: '$', suffix: '', decimals: 2
         } : null,
         realEstate?.atnhpi ? {
-            ticker: 'ATNHPI', name: 'US House Price Index', markKey: 'atnhpi',
+            ticker: 'ATNHPI', name: 'Providence House Price Index', markKey: 'atnhpi',
             data: realEstate.atnhpi, prefix: '', suffix: '', decimals: 2
         } : null,
     ].filter(Boolean);
