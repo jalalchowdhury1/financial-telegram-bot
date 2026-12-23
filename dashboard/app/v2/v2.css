@@ -786,6 +786,8 @@ html.sheet-open .v2-signals .tooltip-trigger.tooltip-open::before { display: non
 .v2-mk.is-quiet .v2-mk-chg { padding: 0; background: none; font-weight: 500; }
 .v2-mk.is-quiet:not(:has(.v2-mk-chg)) { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "label val"; }
 .v2-slot.is-calm :is(.v2-mk-list > .v2-mk:nth-child(n+6), .v2-mkt-home) { display: none; }
+/* a tablet (his Duo, 704 px): the mover row needs 504 px, the left column had 360, so its chips ran over Daily rates. One column until both fit. */
+@media (max-width: 1080px) and (min-width: 641px) { .v2-mkt { grid-template-columns: minmax(0, 1fr); } }
 
 @media (max-width: 640px) {
   .v2-g { grid-template-columns: 132px minmax(0, 1fr) 62px; gap: 12px; }
