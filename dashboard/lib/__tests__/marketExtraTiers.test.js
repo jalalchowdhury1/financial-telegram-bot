@@ -142,6 +142,21 @@ describe('parsers + freshness', () => {
         expect(m.dailyChange.value).toBeCloseTo(0.17, 6);
     });
 
+    test('CNBC: a Sunday-evening stub bar is never the bar before Monday; a newest Sunday stays', () => {
+        const bars = [{ date: '2026-12-17', price: 106.5 }, { date: '2026-12-18', price: 106.292 }, { date: '2026-12-20', price: 106.441 }];
+        const mon = tiers.cnbcMetricFrom({ price: 106.156, asOf: '2026-12-21' }, bars, { now: Date.parse('2026-12-21T20:00:00Z') });
+        expect(mon.dailyChange.value).toBeCloseTo(-0.136, 6);
+        expect(mon.history.map((b) => b.date)).toEqual(['2026-12-17', '2026-12-18', '2026-12-21']);
+        const noQuote = tiers.cnbcMetricFrom(null, [...bars, { date: '2026-12-21', price: 106.156 }], { now: Date.parse('2026-12-22T20:00:00Z') });
+        expect(noQuote.dailyChange.value).toBeCloseTo(-0.136, 6);
+        const sun = tiers.cnbcMetricFrom({ price: 106.45, asOf: '2026-12-20' }, bars, { now: Date.parse('2026-12-21T00:00:00Z') });
+        expect(sun).toMatchObject({ current: 106.45, lastDate: '2026-12-20' });
+        expect(sun.dailyChange.value).toBeCloseTo(0.158, 6);
+        // FAKE: Friday's bar is missing and only the Sunday stub sits before Monday: the quote's own change, not the stub's.
+        const gap = tiers.cnbcMetricFrom({ price: 107.2, change: 0.9, asOf: '2026-12-21' }, [bars[0], { date: '2026-12-20', price: 107 }], { now: Date.parse('2026-12-21T20:00:00Z') });
+        expect(gap.dailyChange.value).toBeCloseTo(0.9, 6);
+    });
+
     test('CNBC: the bar before the quote is missing → the quote\'s own change; with none, no change (24 Dec 2026, FAKE)', () => {
         const { marketWindow } = require('../marketWindow');
         const at = Date.parse('2026-12-23T20:00:00Z'), bars = [{ date: '2026-12-18', price: 70 }, { date: '2026-12-21', price: 71.5 }];

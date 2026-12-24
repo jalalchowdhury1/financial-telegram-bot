@@ -114,12 +114,14 @@ export function parsePmmsCsv(csv) {
  * from the prior bar — CNBC's own .DXY `change` field reads 0.00 all day — unless that bar is missing.
  */
 export function cnbcMetricFrom(quote, bars, { freshDays = FRESH_DAYS.cnbc, now = Date.now() } = {}) {
-    let asc = Array.isArray(bars) ? bars.filter((b) => b?.date && finite(b.price)) : [];
+    // CNBC's .DXY history holds a Sunday-evening stub bar: Monday's move is from Friday's close, so only a newest Sunday stays.
+    const noStub = (l) => ascUnique(l).filter((b, i, a) => i === a.length - 1 || new Date(`${b.date}T12:00:00Z`).getUTCDay());
+    let asc = Array.isArray(bars) ? noStub(bars.filter((b) => b?.date && finite(b.price))) : [];
     if (quote && finite(quote.price) && quote.asOf) {
         // All weekend CNBC dates Friday's oil settle Saturday (last_time 2026-10-24, change 0.00,
         // settleDate 2026-10-23): that price IS Friday's bar, not a flat Saturday.
         const date = quote.settleDate && quote.change === 0 && !sessionOf(quote.asOf) ? quote.settleDate : quote.asOf;
-        asc = ascUnique([...asc, { date, price: quote.price }]);
+        asc = noStub([...asc, { date, price: quote.price }]);
         // The bar before the quote's day is missing (a two-day move would print as one day's): the quote's own change
         // gives that close; with none, no change at all (24 Dec 2026).
         const before = sessionBefore(date);

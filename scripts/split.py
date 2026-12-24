@@ -10,7 +10,8 @@ Mac: {asOf, main, target, band, anchored, history of main %} goes to a secret gi
   split.py run                       publish today's split
   split.py set MAIN_USD SHARTINO_USD [YYYY-MM-DD]   new anchor (after he moves money). Read the
                                      totals while the market is closed. No date = the last close
-                                     (today from 16:00 New York time, else yesterday). Re-anchor
+                                     (today from 16:00 New York time, 13:00 on a
+                                     half day, else yesterday). Re-anchor
                                      after any edit of a live tree too: the curve replays the NEW
                                      tree over the days the money ran the old one.
 """
@@ -22,6 +23,7 @@ CURVES = os.path.expanduser("~/PycharmProjects/composer-auto-research/nightshift
 OWN = os.path.expanduser("~/.config/own-watch/trees/last.json")   # Composer's own trees + curves, saved by own-watch 06:25 (Mac only)
 GAP = 0.25   # points: an engine day further than this from Composer's since the anchor is noted in the log
 GH = "/opt/homebrew/bin/gh"
+EARLY = {"2026-11-27", "2026-12-24", "2027-11-26", "2028-07-03", "2028-11-24"}   # 13:00 closes: EARLY_CLOSES in dashboard/lib/marketClock.js
 DAY0 = datetime.date(1970, 1, 1)
 
 
@@ -175,10 +177,10 @@ def publish(snap, cfg):
 
 
 def last_close_day(now=None):
-    """The day whose close the totals on his screen are: today from 16:00 New York time, else yesterday
+    """The day whose close the totals on his screen are: today from 16:00 New York time (13:00 on a half day), else yesterday
     (a weekend or holiday maps back to the last session inside rolled())."""
     now = now or datetime.datetime.now(zoneinfo.ZoneInfo("America/New_York"))
-    return str(now.date() if now.hour >= 16 else now.date() - datetime.timedelta(1))
+    return str(now.date() if now.hour >= (13 if str(now.date()) in EARLY else 16) else now.date() - datetime.timedelta(1))
 
 
 def new_anchor(cfg, main, shartino, date=None, live=None):

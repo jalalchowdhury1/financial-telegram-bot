@@ -1,5 +1,5 @@
 """scripts/split.py: the split maths on FAKE curves (no gist, no real anchor)."""
-import json, sys, os
+import json, re, sys, os
 import pytest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "scripts"))
 import split
@@ -80,6 +80,10 @@ def test_no_date_means_the_last_close_not_today(curves):
     assert split.last_close_day(datetime.datetime(2026, 11, 17, 8, 0, tzinfo=ny)) == "2026-11-16"    # Tuesday before the open
     assert split.last_close_day(datetime.datetime(2026, 11, 18, 0, 30, tzinfo=ny)) == "2026-11-17"   # after midnight
     assert split.last_close_day(datetime.datetime(2026, 11, 17, 16, 5, tzinfo=ny)) == "2026-11-17"   # after the close
+    assert split.last_close_day(datetime.datetime(2026, 12, 24, 12, 55, tzinfo=ny)) == "2026-12-23"  # a half day before its 13:00 close
+    assert split.last_close_day(datetime.datetime(2026, 12, 24, 13, 30, tzinfo=ny)) == "2026-12-24"  # and after it
+    clock = open(os.path.join(os.path.dirname(split.__file__), "..", "dashboard", "lib", "marketClock.js")).read()
+    assert split.EARLY == set(re.findall(r"\d{4}-\d\d-\d\d", re.search(r"EARLY_CLOSES = new Set\((.*?)\)", clock)[1]))
 
 
 def test_a_bad_set_is_refused_before_it_is_saved(curves):
