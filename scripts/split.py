@@ -52,8 +52,9 @@ def refresh(cfg):
     failed, live = [], {}   # live: each replayed seat's tree sha (as main-match's), stored at `set`, checked every run
     for seat in ("main", "shartino"):
         if not own_curve(cfg, seat): continue
-        r = subprocess.run(["/usr/bin/python3", "-c", code, cfg[seat]["sid"], cfg[seat]["start"], own_curve(cfg, seat)],
-                           cwd=os.path.dirname(os.path.dirname(os.path.dirname(CURVES))), capture_output=True, text=True, timeout=300)
+        try: r = subprocess.run(["/usr/bin/python3", "-c", code, cfg[seat]["sid"], cfg[seat]["start"], own_curve(cfg, seat)],
+                                cwd=os.path.dirname(os.path.dirname(os.path.dirname(CURVES))), capture_output=True, text=True, timeout=300)
+        except subprocess.TimeoutExpired: failed.append(f"{seat} replay failed: no answer in 300 s"); continue
         if r.returncode: failed.append(f"{seat} replay failed: {r.stderr.strip()[-200:]}")
         else: live[seat] = next((l[4:] for l in r.stdout.splitlines() if l.startswith("sha ")), None)
     return failed, live
@@ -147,7 +148,7 @@ def with_history(snap, cfg):
         log = {"from": str(DAY0 + datetime.timedelta(a)),
                "days": {str(DAY0 + datetime.timedelta(d)): round(100 * usd("main", d) / (usd("main", d) + usd("shartino", d)), 2)
                         for d in sorted(c["main"]) if a - 92 <= d < a and d in c["shartino"]}}
-    log["days"][snap["asOf"]] = snap["main"]
+    if snap["asOf"] >= cfg["date"]: log["days"][snap["asOf"]] = snap["main"]   # a new anchor whose close is not served yet: the close before keeps the split it had (20 Nov 2026)
     c = seat_curves(cfg)[0]
     for d in sorted(log["days"])[-10:]:   # the last 10 days again on today's curves, so a day the engine got wrong heals; days up to the anchor were rolled from older totals and stay
         n = (datetime.date.fromisoformat(d) - DAY0).days

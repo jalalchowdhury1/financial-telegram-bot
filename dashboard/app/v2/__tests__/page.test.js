@@ -550,7 +550,7 @@ describe('the top line', () => {
             const c = await show();
             await waitFor(() => expect(verdict()).toBe('Nothing to do'));
             expect(c.className).toContain('is-quiet');
-            expect([...c.querySelectorAll('.v2-tc-cell')].map((b) => b.textContent)).toEqual(['HoldsBonds 50 · Cash 50', 'Nearest11.1 pts · hot side', 'Split71 / 29', 'Alarms4 quiet', 'Raceday 1 · 2 of 4 ahead']);
+            expect([...c.querySelectorAll('.v2-tc-cell')].map((b) => b.textContent)).toEqual(['HoldsBonds 50 · Cash 50', 'Hot rule11.1 pts · Nov 27', 'Split71 / 29', 'Alarms4 quiet', 'Raceday 1 · 2 of 4 ahead']);
             expect([...c.querySelectorAll('.v2-tc-links a')].map((a) => [a.textContent, a.getAttribute('href'), a.getAttribute('target'), a.getAttribute('rel')])).toEqual([
                 ['NUTS ↗', 'https://nuts-sooty.vercel.app', '_blank', 'noopener noreferrer'], ['Radar ↗', 'https://nuts-radar.vercel.app', '_blank', 'noopener noreferrer'],
                 ['Night Shift ↗', 'https://nightshift-jalal.vercel.app', '_blank', 'noopener noreferrer'], ['Wayback ↗', 'https://wayback-backtester.vercel.app', '_blank', 'noopener noreferrer']]);
@@ -587,7 +587,7 @@ describe('the top line', () => {
             await show({ '/api/split': ok({ ...splitSnap, main: 82 }), '/api/own': ok({ ...ownFeed, near: { gap: 0, side: 'dip' } }) });
             await waitFor(() => expect(verdict()).toBe('Split 82 / 18Dip day')); // the · between is CSS
             fireEvent.click(within(card()).getByRole('button', { name: 'Dip day' }));
-            expect((await screen.findByRole('dialog')).textContent).toContain('Nearest rule');
+            expect((await screen.findByRole('dialog')).textContent).toContain('Dip/hot rule');
         });
         it('a FrontRunner dip buy on the sheet changes nothing on the card (a different algo); its tile and the top line keep it', async () => {
             await show({}, { ...calm, FrontRunner: 'Select bottom 2 RSI assets from (SOXL, TECL, TQQQ, FNGU)' });
@@ -622,15 +622,16 @@ describe('the top line', () => {
             expect((await screen.findByRole('dialog')).textContent).toContain('What Main held at the last close.');
         });
         it.each([
-            [{ gap: 0, side: 'hot' }, 'Nearest' + 'on · hot side', true, 'Hot day'], [null, 'NearestN/A', false, 'Nearest unread'],
-        ])('Main\'s nearest rule %j reads its own words, never the top line\'s signal', async (near, text, lit, said) => {
+            [{ gap: 0, side: 'hot' }, 'Hot ruleon · Nov 27', true, 'Hot day'], [{ gap: 0, side: 'dip' }, 'Dip ruleon · Nov 27', true, 'Dip day'], [null, 'Dip/hot ruleN/A', false, 'Dip/hot unread'],
+        ])('Main\'s nearest dip / hot rule %j reads its own words, never the top line\'s signal', async (near, text, lit, said) => {
             const c = await show({ '/api/own': ok({ ...ownFeed, near }) });
             await waitFor(() => expect(verdict()).toBe(said));                              // the verdict agrees with the cell
             expect(c.querySelector('.is-near').textContent).toBe(text);
             expect(c.querySelector('.is-near').classList.contains('is-warn')).toBe(lit);
             fireEvent.click(c.querySelector('.is-near'));
             const d = await screen.findByRole('dialog');
-            expect(d.textContent).toContain("Main's closest rule, at the last close.");
+            expect(d.textContent).toContain("Main's closest top dip or hot rule, at the last close.");
+            expect(d.textContent).toContain("Main's other rules can change it sooner."); // never sold as Main's closest change
             expect(d.textContent).toContain('Live readings are on NUTS.');
         });
         it('the race sheet: each runner v Main in points, and one line that it is a watch', async () => {
@@ -679,10 +680,17 @@ describe('the top line', () => {
             const rows = (d) => [...d.querySelectorAll('.v2-sh-row')].map((r) => r.textContent);
             it('Nearest: every rule on a ruler, the nearest line with its readout, and the stat rows; NUTS is a link', async () => {
                 const d = await open('near');
+                expect(d.querySelector('.v2-aa-title').textContent).toMatch(/^Dip\/hot rule.* pts · hot side · Nov 27 close$/);
+                expect(d.textContent).toContain("Main's other rules can change it sooner.");
                 expect(d.querySelector('.v2-tcc-rules').getAttribute('aria-label')).toMatch(/^Main's top rules, points from firing: dip /);
                 expect(d.querySelector('.v2-tcc-read').textContent).toBe('Nov 27 · 1.7 pts · hot side');
                 expect(rows(d)).toEqual(expect.arrayContaining(['Last dip dayAug 5', 'Last hot dayOct 27', 'On, last yeardip 4 · hot 11 days']));
                 expect(within(d).getByRole('link', { name: 'NUTS' }).getAttribute('href')).toBe('https://nuts-sooty.vercel.app');
+            });
+            it('Nearest read at another close than asof (the price pack a close ahead): no date on the cell or the sheet', async () => {
+                const d = await open('near', { ...feed, near: { gap: 5, side: 'hot' } });
+                expect(card().querySelector('.is-near').textContent).toBe('Hot rule5.0 pts · hot side');
+                expect(d.querySelector('.v2-aa-title').textContent).toBe('Dip/hot rule5.0 pts · hot side');
             });
             it('Holds: today\'s mix, one lane per kind, since / per kind / switches', async () => {
                 const d = await open('holds');

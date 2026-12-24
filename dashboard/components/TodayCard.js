@@ -4,7 +4,7 @@
  * one-line cells (each taps to a plain-words sheet) and four links out. It reports; it never advises.
  *
  * It reads the Signals card's split and Centred states plus one small relay, /api/own: what Main held at the last close,
- * its nearest rule, the morning alarms and the race. Main comes ONLY from own.json, never the FrontRunner sheet (a
+ * its nearest top dip / hot rule, the morning alarms and the race. Main comes ONLY from own.json, never the FrontRunner sheet (a
  * different algo: on 28 Nov the sheet said cash while Main held bonds 50 / cash 50). "Nothing to do" only when every source was read.
  */
 import { useEffect, useRef, useState } from 'react';
@@ -49,7 +49,7 @@ export function todayVerdict(sig, own) {
     const n = own ? own.alarms.filter((a) => a.state === 'unread').length : 0;
     if (n) unread.push({ text: `${n} alarm${n > 1 ? 's' : ''} unread`, cell: 'alarms' });
     if (own && !own.holds) unread.push({ text: 'Holds unread', cell: 'holds' });
-    if (own && !own.near) unread.push({ text: 'Nearest unread', cell: 'near' });
+    if (own && !own.near) unread.push({ text: 'Dip/hot unread', cell: 'near' });
     if (own && !own.race) unread.push({ text: 'Race unread', cell: 'race' });
     if (sig === null || s.split === null) unread.push({ text: 'Split unread', cell: 'split' });
     if (sig === null || s.centred === null) unread.push({ text: 'Centred unread', cell: 'centred' });
@@ -58,8 +58,14 @@ export function todayVerdict(sig, own) {
     return { quiet: !parts.length, parts };
 }
 
-/** Main's nearest rule as the cell says it: "11.1 pts · hot side", "on · dip side" at 0; null = not read. */
-export const nearText = (n) => (n ? `${n.gap === 0 ? 'on' : `${n.gap.toFixed(1)} pts`} · ${n.side} side` : null);
+/** Main's nearest top dip / hot rule (NOT its closest change: other rules can flip first) as its sheet says it, before the close date: "11.1 pts · hot side", "on · dip side" at 0; null = not read. */
+const gapText = (n) => (n.gap === 0 ? 'on' : `${n.gap.toFixed(1)} pts`);
+export const nearText = (n) => (n ? `${gapText(n)} · ${n.side} side` : null);
+/** The close own.near was read at, "Dec 23": asof, unless its own chart reads another gap there (the price pack can be a close ahead of asof): then null, no date. */
+export const nearDay = ({ near, asof, charts }) => {
+    const c = charts?.near, i = c ? c.gap.length - 1 : 0;
+    return c && !(c.side[i] === near.side[0] && Math.abs(c.gap[i] - near.gap) < 0.11) ? null : day(asof); // 0.11: the two are rounded apart
+};
 
 function Sheet({ title, head, onClose, children }) {
     const sheetRef = useRef(null), backRef = useRef(null);
@@ -103,7 +109,7 @@ export default function TodayCard({ sig, tick, bust }) {
         cardRef.current?.querySelector(`.v2-tc-cell.is-${shut.current}`)?.focus();
     }, [open]);
     const v = todayVerdict(sig, own);
-    const s = sig || {}, near = nearText(own?.near), held = holdsText(own?.holds);
+    const s = sig || {}, near = own?.near, nearAt = near ? nearDay(own) : null, held = holdsText(own?.holds);
     const tripped = own ? own.alarms.filter((a) => a.state === 'tripped').length : 0;
     const unreadN = own ? own.alarms.filter((a) => a.state === 'unread').length : 0;
     const ahead = own?.race ? own.race.rows.filter((r) => r.vs > 0).length : 0;
@@ -113,7 +119,7 @@ export default function TodayCard({ sig, tick, bust }) {
 
     const cells = [
         { k: 'holds', label: 'Holds', value: held || (own === undefined ? '…' : 'N/A') },
-        { k: 'near', label: 'Nearest', value: near || (own === undefined ? '…' : 'N/A'), tone: own?.near?.gap === 0 ? 'warn' : '' },
+        { k: 'near', label: near ? (near.side === 'dip' ? 'Dip rule' : 'Hot rule') : 'Dip/hot rule', value: near ? `${gapText(near)} · ${nearAt || `${near.side} side`}` : own === undefined ? '…' : 'N/A', tone: near?.gap === 0 ? 'warn' : '' },
         { k: 'split', label: 'Split', value: s.split ? `${s.split.main} / ${100 - s.split.main}` : wait(s.split), tone: s.split?.out ? 'warn' : '' },
         { k: 'alarms', label: 'Alarms', value: own ? (tripped ? `${tripped} tripped${unreadN ? ` · ${unreadN} unread` : ''}` : unreadN ? `${unreadN} unread` : `${own.alarms.length} quiet`) : own === undefined ? '…' : 'unread', tone: tripped ? 'warn' : '' },
         { k: 'race', label: 'Race', value: own?.race ? `day ${own.race.day} · ${ahead} of ${own.race.rows.length} ahead` : own === undefined ? '…' : 'N/A' },
@@ -156,14 +162,14 @@ export default function TodayCard({ sig, tick, bust }) {
                 </Sheet>
             )}
             {open === 'near' && (
-                <Sheet title="Nearest rule" head={near || 'Not read today'} onClose={close}>
+                <Sheet title="Dip/hot rule" head={near ? `${nearText(near)}${nearAt ? ` · ${nearAt} close` : ''}` : 'Not read today'} onClose={close}>
                     {ch.rules || ch.near || ch.on ? (
                         <>
-                            <NearCharts charts={ch} side={own.near?.side} />
-                            <Say lines={['Dip rule: Main buys the dip · Hot rule: Main steps aside.']} />
+                            <NearCharts charts={ch} side={near?.side} />
+                            <Say lines={['Dip rule: Main buys the dip · Hot rule: Main steps aside.', "Main's other rules can change it sooner."]} />
                             <Nuts say="Live readings are on" />
                         </>
-                    ) : <Say lines={["Main's closest rule, at the last close.", 'Dip side: a buy-the-dip rule.', 'Hot side: a step-aside rule.', 'Live readings are on NUTS.']} />}
+                    ) : <Say lines={["Main's closest top dip or hot rule, at the last close.", "Main's other rules can change it sooner.", 'Dip side: a buy-the-dip rule.', 'Hot side: a step-aside rule.', 'Live readings are on NUTS.']} />}
                 </Sheet>
             )}
             {open === 'split' && (

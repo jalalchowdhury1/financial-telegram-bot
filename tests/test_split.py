@@ -94,6 +94,22 @@ def test_a_bad_set_is_refused_before_it_is_saved(curves):
     assert (ok["main"], ok["date"]) == ({"sid": "M", "usd": 600.0}, "2026-11-13") and split.snapshot(ok)["main"] == 60.0
 
 
+def test_a_replay_that_hangs_is_a_failed_seat_not_a_stopped_publish(monkeypatch, tmp_path):
+    def hang(args, **kw): raise split.subprocess.TimeoutExpired(args, kw["timeout"])
+    monkeypatch.setattr(split.subprocess, "run", hang)
+    c = {**cfg(), "main": {"sid": "M", "usd": 1.0, "curve": str(tmp_path / "m"), "start": "2013-10-01"}}
+    assert split.refresh(c) == (["main replay failed: no answer in 300 s"], {})
+
+
+def test_an_anchor_set_before_its_close_is_served_leaves_the_close_before_as_it_was(curves):
+    m, s = {DAY - 1: 10.0, DAY: 10.0}, {DAY - 1: 4.0, DAY: 4.0}; curves("M", m); curves("S", s)
+    split.with_history(split.snapshot(cfg()), cfg())
+    moved = {**cfg("2026-11-16"), "main": {"sid": "M", "usd": 600.0}, "shartino": {"sid": "S", "usd": 400.0}}
+    assert dict(split.with_history(split.snapshot(moved), moved)["history"])["2026-11-13"] == 70.0       # it was published as 70
+    curves("M", {**m, DAY + 3: 10.0}); curves("S", {**s, DAY + 3: 4.0})
+    assert [list(x) for x in split.with_history(split.snapshot(moved), moved)["history"][-2:]] == [["2026-11-13", 70.0], ["2026-11-16", 60.0]]
+
+
 def test_history_is_born_with_the_months_before_the_anchor_then_gains_a_day_per_close(curves):
     m = {DAY - 200: 1.0, DAY - 2: 8.0, DAY - 1: 10.0, DAY: 10.0}; s = {DAY - 200: 4.0, DAY - 2: 4.0, DAY - 1: 4.0, DAY: 4.0}
     curves("M", m); curves("S", s)

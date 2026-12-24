@@ -280,7 +280,7 @@ describe('the Today verdict', () => {
         expect(texts(todayVerdict(calm, two))).toEqual(['unread:2 alarms unread']);
     });
     it('Split totals old is said, in amber', () => expect(texts(todayVerdict({ ...calm, split: { ...calm.split, totalsOld: true } }, fixture))).toEqual(['warn:Split totals old']));
-    it.each([['holds', 'Holds unread', 'holds'], ['near', 'Nearest unread', 'near'], ['race', 'Race unread', 'race']])('a read feed with %s null → never quiet: %s, in grey', (k, text, cell) => {
+    it.each([['holds', 'Holds unread', 'holds'], ['near', 'Dip/hot unread', 'near'], ['race', 'Race unread', 'race']])('a read feed with %s null → never quiet: %s, in grey', (k, text, cell) => {
         expect(todayVerdict(calm, { ...fixture, [k]: null })).toEqual({ quiet: false, parts: [{ text, cell, tone: 'unread' }] });
     });
     it('the worst day: every part on one list, amber first', () => {
@@ -300,7 +300,7 @@ describe('the Today verdict', () => {
         expect(todayVerdict(undefined, fixture)).toBeNull();
         expect(todayVerdict(calm, undefined)).toBeNull();
     });
-    it('the Nearest cell: points and side, "on" at 0, null when not read', () => {
+    it('the Dip/hot rule sheet head: points and side, "on" at 0, null when not read', () => {
         expect(nearText({ gap: 11.1, side: 'hot' })).toBe('11.1 pts · hot side');
         expect(nearText({ gap: 3, side: 'dip' })).toBe('3.0 pts · dip side');
         expect(nearText({ gap: 0, side: 'dip' })).toBe('on · dip side');
@@ -309,10 +309,10 @@ describe('the Today verdict', () => {
     it('near off its line adds no verdict item', () => {
         for (const near of [{ gap: 0.1, side: 'hot' }, { gap: 0.1, side: 'dip' }]) expect(todayVerdict(calm, { ...fixture, near })).toEqual({ quiet: true, parts: [] });
     });
-    it('Hot day: gap 0 on the hot side, amber like Dip day, tapping opens Nearest (the cell is amber too)', () => {
+    it('Hot day: gap 0 on the hot side, amber like Dip day, tapping opens Dip/hot rule (the cell is amber too)', () => {
         expect(todayVerdict(calm, { ...fixture, near: { gap: 0, side: 'hot' } }).parts).toEqual([{ text: 'Hot day', cell: 'near', tone: 'warn' }]);
     });
-    it('Dip day comes only from Main\'s own rule: gap 0 on the dip side, amber, tapping opens Nearest', () => {
+    it('Dip day comes only from Main\'s own rule: gap 0 on the dip side, amber, tapping opens Dip/hot rule', () => {
         expect(todayVerdict(calm, { ...fixture, near: { gap: 0, side: 'dip' } }).parts).toEqual([{ text: 'Dip day', cell: 'near', tone: 'warn' }]);
     });
     it('the Holds cell: one kind = its label, more = top 3 with shares then +N, null = not read', () => {

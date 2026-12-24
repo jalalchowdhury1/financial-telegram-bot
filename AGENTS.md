@@ -269,7 +269,7 @@ servedAgeH from `generated_at`, grace = cap = 30 h (nothing served = red).
 
 His yes to "one screen that answers 'do I need to do anything today?'". One slim card on /v2 directly under the top line
 (`components/TodayCard.js`, CSS at the end of `app/v2/v2.css`; one row at desktop width; below 1080 px the verdict stacks one part per line, on the phone a small grid with 32 px taps). Left: the
-verdict; then five one-line cells that each tap to a plain-words sheet (Holds, Nearest, Split, Alarms, Race); right: four links
+verdict; then five one-line cells that each tap to a plain-words sheet (Holds, Dip/hot rule, Split, Alarms, Race); right: four links
 out (NUTS, Radar, Night Shift bare URL, Wayback). It reports, never advises. It reads the Signals card's own states through a
 v2-only `onToday` prop (the split tile's rounded split / band / old rule, the Centred
 strip's off count; `undefined` = loading, `null` = unread), and ONE relay:
@@ -285,12 +285,12 @@ a `near.gap` above 0 never rounds to 0, its floor is 0.1).
 different algo; on 28 Nov it said BIL / cash while Main held bonds 50 / cash 50 (red team). "Holds" = `own.holds`, what Main
 held at the last close on Composer's own numbers, as kinds (stocks → "Stocks 3x", bonds, cash, fear → "Fear fund", short,
 other; whole-number shares, biggest first, no ticker): one kind = its label, more = "Bonds 50 · Cash 50" (top 3, then "+N"),
-N/A when null or unread, neutral tone. The FrontRunner tile and the top line keep reading the sheet, unchanged. "Nearest" = Main's nearest rule at the last close from `own.near` (gap 0–100 points,
-side `dip` = a buy-the-dip rule, `hot` = a step-aside rule; no ticker, no level): "11.1 pts · hot side", "on · dip side"
+N/A when null or unread, neutral tone. The FrontRunner tile and the top line keep reading the sheet, unchanged. "Hot rule" / "Dip rule" ("Dip/hot rule" when unread; was "Nearest" to 24 Dec) = the nearest of Main's top dip / hot rules, NOT its closest change (Algos has that), at the last close from `own.near` (gap 0–100 points,
+side `dip` = a buy-the-dip rule, `hot` = a step-aside rule; no ticker, no level): "Hot rule 11.1 pts · Nov 27" (the side is the label and the date is the close, no longer than the old text, so the row still fits 1280; when `charts.near` reads another gap at `asof`, the price pack was a close ahead: no date, "Hot rule 11.1 pts · hot side"; `nearDay`), "Dip rule on · Nov 27"
 (amber) at 0, N/A when null or unread. It is NOT the top line's closest signal. Never add tickers, thresholds, conditions, dollars or ids to it, here or in tests.
 Verdict (`todayVerdict`), amber first in this order: split out of band (`Split 82 / 18`), each tripped alarm by its name,
-`Dip day` / `Hot day` (ONLY `own.near` gap 0, on the dip / hot side; taps to Nearest), `N off centre`, `Split totals old`; then grey: `Own feed unread` (feed missing,
-broken, v != 1 or `made` over 30 h: `ownStale`), `1 alarm unread` / `N alarms unread`, `Holds unread`, `Nearest unread`, `Race unread` (a read
+`Dip day` / `Hot day` (ONLY `own.near` gap 0, on the dip / hot side; taps to Dip/hot rule), `N off centre`, `Split totals old`; then grey: `Own feed unread` (feed missing,
+broken, v != 1 or `made` over 30 h: `ownStale`), `1 alarm unread` / `N alarms unread`, `Holds unread`, `Dip/hot unread`, `Race unread` (a read
 feed with that field null), `Split unread`, `Centred unread`. The Alarms cell and sheet say both counts ("1 tripped · 1 unread").
 "Nothing to do" (green) only when every source was read and nothing is listed. Centred `unknown` (not checked) is unread on the card
 (`Centred unread`), though the strip itself stays quiet.
