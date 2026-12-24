@@ -232,6 +232,17 @@ Tap the tile = its history (`components/SplitHistory.js`): `split.py` keeps `~/.
 (one main % per close, kept across re-anchors so a money move shows as a step) and publishes the last 400
 as `history`. The log was born 14 Nov 2026 with the 3 months before the anchor rolled BACKWARDS on the
 curves (true only if no money moved then): `logFrom` marks where the real log starts, drawn dashed before it.
+**Composer's curves first (23 Dec 2026):** an unposted payout cost Opposite 3 4.2 points on the engine on 21 Dec and the
+tile read 0.8 point too much Main. `seat_curves()` now rolls each seat on Composer's OWN curve (the copy own-watch saves at
+06:25 in `~/.config/own-watch/trees/last.json`, matched by tree `id` = the seat's `sid`), carried on by the engine's moves
+only for days Composer has not served yet (the 04:00 run). A day since the anchor where engine and Composer daily
+returns differ by more than `GAP` (0.25 pt) is only a `note ·` log line (the number is already Composer's; a flag there
+would hold the top-up until a re-anchor). A seat with no Composer curve, or a tree edited since the anchor (`refresh()`
+prints each replayed tree's sha, as main-match's; `set` stores it per seat, an anchor without shas never flags) adds a
+`flag` string to the feed (absent when clean, so a clean feed is byte-for-byte as before), ends the run non-zero with the
+flag as its last line, and `topup_due()` gives NO move: on its day the Now page gets the why once (key `…:flag`) and
+`next` stays, so the move comes when the flag clears. Every run also rewrites the last 10 logged history days after the
+anchor from the corrected curves (days up to the anchor were rolled from older totals and stay).
 
 ### Centred strip (14 Nov 2026)
 
@@ -1358,6 +1369,11 @@ so `isGood` rejects an empty digest rather than letting it claim "nothing change
   to a secret gist (`EXTERNAL_URLS.RUBBER_BAND_GIST`). Vercel only relays it; the Lambda is
   not involved. Research record + every threshold: `docs/rubber-band.md`. Do not change a
   threshold without re-running the record.
+- **Every session or no snapshot (23 Dec 2026):** Yahoo served 22 Dec's QQQ close as null, the row was dropped and
+  RSI read 21 → 23 Dec as one bar. `run()` now refuses (raises: last night's snapshot stays, the run fails and alerts)
+  when any NYSE session among the last 15 finished ones is missing (`missing_sessions`, holidays in `NYSE_HOLIDAYS` =
+  `dashboard/lib/marketClock.js`, a test fails on drift; extend both together). `fetch_qqq_closes` fills a missing LAST
+  day from the same reply's quote (`history_metadata` regularMarketPrice) only when the quote is dated that day.
 - The route is never-throw via `serve()`; a snapshot older than 4 days is served with
   `_meta.stale` (a missed nightly run — nothing on Vercel can fix that). Health check:
   `check_rubber_band`. The Telegram brief carries one optional 🪢 line

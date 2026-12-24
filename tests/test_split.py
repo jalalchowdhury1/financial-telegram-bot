@@ -11,6 +11,7 @@ DAY = 20770  # 2026-11-13, a Friday
 def curves(tmp_path, monkeypatch):
     monkeypatch.setattr(split, "CURVES", str(tmp_path / "curve-{}.json"))
     monkeypatch.setattr(split, "HIST", str(tmp_path / "history.json"))
+    monkeypatch.setattr(split, "OWN", str(tmp_path / "own-watch-last.json"))   # never the Mac's real copy
     def write(sid, curve): json.dump({str(k): v for k, v in curve.items()}, open(tmp_path / f"curve-{sid}.json", "w"))
     return write
 
@@ -59,12 +60,13 @@ def test_refresh_replays_main_and_ballast_and_reports_a_failed_seat(monkeypatch,
     calls = []
     def fake(args, **kw):
         calls.append(args[3])
-        return type("R", (), {"returncode": 1 if args[3] == "M" else 0, "stderr": "ReadTimeout api.composer.trade\n"})()
+        return type("R", (), {"returncode": 1 if args[3] == "M" else 0, "stderr": "ReadTimeout api.composer.trade\n",
+                              "stdout": "engine chatter\nsha 0123abcd4567\n"})()
     monkeypatch.setattr(split.subprocess, "run", fake)
     c = {**cfg(), "main": {"sid": "M", "usd": 1.0, "curve": str(tmp_path / "m"), "start": "2013-10-01"},
          "shartino": {"sid": "S", "usd": 1.0, "curve": str(tmp_path / "s"), "start": "2019-11-26"}}
-    assert split.refresh(c) == ["main replay failed: ReadTimeout api.composer.trade"] and calls == ["M", "S"]
-    assert split.refresh(cfg()) == [] and calls == ["M", "S"]                   # no own files = the night shift's, nothing replayed
+    assert split.refresh(c) == (["main replay failed: ReadTimeout api.composer.trade"], {"shartino": "0123abcd4567"}) and calls == ["M", "S"]
+    assert split.refresh(cfg()) == ([], {}) and calls == ["M", "S"]             # no own files = the night shift's, nothing replayed
 
 
 def test_anchor_before_the_curve_starts_fails_loudly(curves):
@@ -106,8 +108,92 @@ def test_ballast_swap_and_topup(curves, tmp_path):
     """22 Nov: the ballast seat can be another algo with its own curve file and name; the top-up card is due on its day."""
     curves("M", {DAY: 10.0, DAY + 3: 12.0}); curves("S", {DAY: 4.0, DAY + 3: 4.2}); own = tmp_path / "own.json"; own.write_text(json.dumps({str(DAY): 4.0, str(DAY + 3): 4.2}))
     c = {**cfg(), "shartino": {"sid": "X", "usd": 300.0, "name": "Opposite 3", "curve": str(own), "start": "2019-11-26"}, "topup": {"next": "2027-02-22", "every": 91}}
+    composer(tmp_path, {DAY: 10.0, DAY + 3: 12.0}, {DAY: 4.0, DAY + 3: 4.2}, o3="X")   # Composer agrees: no flag
     s = split.snapshot(c)
     assert s["other"] == "Opposite 3" and s["main"] == round(100 * 840 / 1155, 2) and split.snapshot(cfg())["other"] == "Opposite 3"
     assert split.topup_due(s, c, "2027-02-21") is None and split.topup_due(s, cfg(), "2027-02-22") is None
     assert split.topup_due(s, c, "2027-02-22") == "<b>⚖️ Top-up day · Main 73 / Opposite 3 27</b>\nMove 4% of Main → Opposite 3 to be back at 70 / 30."
     assert split.topup_due({**s, "main": 70.4}, c, "2027-02-22") == ""
+
+
+# --- 23 Dec 2026: Composer's own curves set the split; the engine only carries on (FAKE numbers throughout) -----------
+def composer(tmp_path, m, s, o3="S"):
+    """own-watch's saved copy: trees by id, curves by ISO day (FAKE)."""
+    iso = lambda c: {str(split.DAY0 + __import__("datetime").timedelta(d)): v for d, v in c.items()}
+    (tmp_path / "own-watch-last.json").write_text(json.dumps({"T": {"main": {"id": "M"}, "o3": {"id": o3}}, "C": {"main": iso(m), "o3": iso(s)}}))
+
+
+def test_composer_curves_set_the_split_and_an_engine_slip_is_noted_not_flagged(curves, tmp_path, capsys):
+    """FAKE: an unposted payout makes the engine's Opposite 3 fall 4.2 % on DAY+4 where Composer rose 1.7 %."""
+    m = {DAY: 10.0, DAY + 3: 12.0, DAY + 4: 12.0}
+    curves("M", {**m, DAY + 5: 13.2}); curves("S", {DAY: 4.0, DAY + 3: 4.2, DAY + 4: 4.2 * 0.958, DAY + 5: 4.2 * 0.958})
+    composer(tmp_path, m, {DAY: 4.0, DAY + 3: 4.2, DAY + 4: 4.2 * 1.017})   # Composer has not served DAY+5 yet
+    s = split.snapshot(cfg())
+    main, shar = 700 * 13.2 / 10, 300 * 4.2 * 1.017 / 4.0                   # Composer to DAY+4, then the engine's DAY+5 move
+    assert s["asOf"] == "2026-11-18" and s["main"] == round(100 * main / (main + shar), 2)
+    assert "flag" not in s and "note · Opposite 3 engine ≠ Composer on 2026-11-17" in capsys.readouterr().out   # the number is Composer's: a note, never a hold
+    s = {**s, "flag": "Opposite 3: no Composer curve"}
+    t = {**cfg(), "topup": {"next": "2026-11-18", "every": 91}}
+    assert split.topup_due(s, t, "2026-11-18") == "<b>⚖️ Top-up day · no move yet</b>\nOpposite 3: no Composer curve: the split is not confirmed."
+
+
+def test_engine_and_composer_agreeing_publish_the_same_feed_as_before(curves, tmp_path):
+    m, sh = {DAY: 10.0, DAY + 3: 12.0}, {DAY: 4.0, DAY + 3: 4.2}
+    curves("M", m); curves("S", sh); composer(tmp_path, m, {DAY: 4.0, DAY + 3: 4.2 * 1.002})   # 0.2 pt apart: under the line
+    s = split.snapshot(cfg()); s.pop("generatedAt")
+    assert s == {"asOf": "2026-11-16", "main": round(100 * 840 / (840 + 300 * 4.2 * 1.002 / 4), 2), "target": 70, "band": 10,
+                 "anchored": "2026-11-13", "other": "Opposite 3"}
+    (tmp_path / "own-watch-last.json").unlink()
+    assert split.snapshot(cfg())["flag"] == "Main: no Composer curve · Opposite 3: no Composer curve"   # nothing to check it on
+
+
+def test_a_flag_rings_the_why_and_keeps_the_topup_day(curves, tmp_path, monkeypatch):
+    import datetime, types
+    rung = []
+    monkeypatch.setitem(sys.modules, "now_ring", types.SimpleNamespace(rang=lambda key, src, **kw: rung.append((key, kw["message"])) or True))
+    class Ten(datetime.datetime):
+        @classmethod
+        def now(cls, tz=None): return datetime.datetime(2026, 11, 18, 10, 0)
+    monkeypatch.setattr(split, "datetime", types.SimpleNamespace(date=datetime.date, timedelta=datetime.timedelta, datetime=Ten))
+    monkeypatch.setattr(split, "CFG", str(tmp_path / "anchor.json"))           # write_cfg would book the next day here
+    c = {**cfg(), "topup": {"next": "2026-11-18", "every": 91}}
+    split.remind({"main": 80.0, "target": 70, "other": "Opposite 3", "flag": "Main edited since the anchor · re-anchor"}, c)
+    assert rung == [("split:topup:2026-11-18:flag", "<b>⚖️ Top-up day · no move yet</b>\nMain edited since the anchor · re-anchor: the split is not confirmed.")]
+    assert not (tmp_path / "anchor.json").exists()                              # `next` not moved on: the move comes when it clears
+
+
+def test_the_last_ten_logged_days_heal_on_corrected_curves(curves, tmp_path):
+    """FAKE: DAY+3 logged on an engine slip; the next run's repaired curve rewrites it. Days up to the anchor stay."""
+    curves("M", {DAY - 1: 10.0, DAY: 10.0, DAY + 3: 10.0}); curves("S", {DAY - 1: 4.0, DAY: 4.0, DAY + 3: 4.0 * 0.96})
+    split.with_history(split.snapshot(cfg()), cfg())
+    log = json.load(open(split.HIST)); log["days"]["2026-11-12"] = 55.0; json.dump(log, open(split.HIST, "w"))   # an older anchor's day
+    curves("M", {DAY - 1: 10.0, DAY: 10.0, DAY + 3: 10.0, DAY + 4: 10.0}); curves("S", {DAY - 1: 4.0, DAY: 4.0, DAY + 3: 4.0, DAY + 4: 4.0})
+    h = dict(split.with_history(split.snapshot(cfg()), cfg())["history"])
+    assert (h["2026-11-12"], h["2026-11-16"], h["2026-11-17"]) == (55.0, 70.0, 70.0)        # 11-16 was logged 70.85
+
+
+def test_a_tree_edited_since_the_anchor_flags_and_set_stores_the_sha(curves, tmp_path):
+    curves("M", {DAY: 10.0, DAY + 3: 12.0}); curves("S", {DAY: 4.0, DAY + 3: 4.2}); composer(tmp_path, {DAY: 10.0, DAY + 3: 12.0}, {DAY: 4.0, DAY + 3: 4.2})
+    live = {"main": "bbbbbbbbbbbb", "shartino": "cccccccccccc"}
+    assert "flag" not in split.snapshot(cfg(), live)                            # today's anchor has no shas: never a flag
+    c = {**cfg(), "main": {"sid": "M", "usd": 700.0, "sha": "aaaaaaaaaaaa"}}
+    assert split.snapshot(c, live)["flag"] == "Main edited since the anchor · re-anchor"
+    assert "flag" not in split.snapshot(c, {**live, "main": "aaaaaaaaaaaa"}) and "flag" not in split.snapshot(c, {})   # same tree, or a failed replay
+    new = split.new_anchor(c, 600.0, 400.0, "2026-11-13", {"main": "bbbbbbbbbbbb"})
+    assert new["main"] == {"sid": "M", "usd": 600.0, "sha": "bbbbbbbbbbbb"} and new["shartino"] == {"sid": "S", "usd": 400.0}
+
+
+def test_a_flag_publishes_then_ends_the_run_non_ok(tmp_path, monkeypatch):
+    """The whole `split.py run` under a FAKE home: every subprocess (replay, gh) is stubbed, nothing leaves."""
+    import runpy
+    home = tmp_path / "home"; state = home / "PycharmProjects/composer-auto-research/nightshift/state"; state.mkdir(parents=True)
+    (home / ".config/own-watch/trees").mkdir(parents=True)
+    json.dump({**cfg(), "gist": "FAKE"}, open(home / ".config/split-anchor.json", "w"))
+    for sid, c in (("M", {DAY: 10.0, DAY + 3: 12.0}), ("S", {DAY: 4.0, DAY + 3: 4.0 * 0.958})):
+        json.dump({str(k): v for k, v in c.items()}, open(state / f"curve-{sid}.json", "w"))
+    gh = []
+    monkeypatch.setenv("HOME", str(home)); monkeypatch.setattr(sys, "argv", ["split.py", "run"])
+    monkeypatch.setattr(split.subprocess, "run", lambda args, **kw: gh.append(json.load(open(args[-1]))))
+    with pytest.raises(SystemExit, match="no Composer curve"):
+        runpy.run_path(split.__file__, run_name="__main__")
+    assert gh[0]["flag"] == "Main: no Composer curve · Opposite 3: no Composer curve" and gh[0]["asOf"] == "2026-11-16"

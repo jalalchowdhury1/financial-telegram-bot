@@ -306,6 +306,61 @@ def test_trim_intraday_drops_todays_bar_before_the_close_only():
     assert d == dates
 
 
+from datetime import date as _date, datetime as _dt, timedelta as _td
+AFTER_CLOSE = _dt(2026, 12, 23, 18, 30)                         # the 23 Dec 2026 nightly run, New York time
+
+
+def _sessions(n, end=_date(2026, 12, 23)):
+    """n weekday dates up to `end`, NYSE holidays left out (FAKE prices go with them)."""
+    out = []
+    while len(out) < n:
+        if end.weekday() < 5 and end.isoformat() not in rb.NYSE_HOLIDAYS:
+            out.append(end.isoformat())
+        end -= _td(days=1)
+    return out[::-1]
+
+
+def test_missing_sessions_names_a_dropped_finished_day_only():
+    full = _sessions(40)
+    assert rb.missing_sessions(full, AFTER_CLOSE) == []
+    assert rb.missing_sessions([d for d in full if d != "2026-12-22"], AFTER_CLOSE) == ["2026-12-22"]   # the 23 Dec 2026 null
+    assert rb.missing_sessions(full[:-1], _dt(2026, 12, 23, 15, 0)) == []        # today's close not final yet
+    assert rb.missing_sessions(full[:-1], AFTER_CLOSE) == ["2026-12-23"]
+    nov = _sessions(40, _date(2026, 12, 1))
+    assert "2026-11-26" not in nov and rb.missing_sessions(nov, _dt(2026, 12, 1, 18, 30)) == []   # Thanksgiving is no session
+
+
+def test_run_refuses_a_series_missing_a_session_and_keeps_the_last_snapshot(tmp_path, monkeypatch):
+    monkeypatch.setattr(rb, "STATE_DIR", str(tmp_path))
+    dates = [d for d in _sessions(6001) if d != "2026-12-22"]; px = _synthetic_closes(n=6000)   # FAKE prices
+    sent = []
+    with pytest.raises(RuntimeError, match="2026-12-22"):
+        rb.run(publish=False, fetch_closes=lambda: (dates, px), fetch_curves=lambda: {}, notifier=sent.append,
+               log=lambda *_: None, now_et=AFTER_CLOSE)
+    assert sent == [] and not (tmp_path / "rubber-band.json").exists()
+
+
+def test_a_null_last_close_is_filled_from_the_quote_dated_that_day(monkeypatch):
+    import sys, types, pandas as pd
+    def fake_yf(closes, quote_day):
+        idx = pd.DatetimeIndex(list(closes)).tz_localize("America/New_York")
+        t = types.SimpleNamespace(history=lambda **kw: pd.DataFrame({"Close": list(closes.values())}, index=idx),
+                                  history_metadata={"regularMarketTime": pd.Timestamp(quote_day + " 16:00", tz="America/New_York"),
+                                                    "regularMarketPrice": 669.19})   # FAKE quote
+        monkeypatch.setitem(sys.modules, "yfinance", types.SimpleNamespace(Ticker=lambda _: t))
+    fake_yf({"2026-12-21": 677.99, "2026-12-22": None}, "2026-12-22")                 # FAKE closes
+    assert rb.fetch_qqq_closes() == (["2026-12-21", "2026-12-22"], [677.99, 669.19])
+    fake_yf({"2026-12-21": 677.99, "2026-12-22": None, "2026-12-23": 677.26}, "2026-12-23")   # quote is the 23rd's: the 22nd stays out
+    assert rb.fetch_qqq_closes() == (["2026-12-21", "2026-12-23"], [677.99, 677.26])
+
+
+def test_nyse_holidays_match_the_dashboard_market_clock():
+    import re
+    js = open(os.path.join(os.path.dirname(__file__), "..", "dashboard", "lib", "marketClock.js")).read()
+    block = js[js.index("NYSE_HOLIDAYS = {"):js.index("};", js.index("NYSE_HOLIDAYS = {"))]
+    assert set(re.findall(r"'(\d{4}-\d{2}-\d{2})'", block)) == rb.NYSE_HOLIDAYS
+
+
 def test_run_refuses_a_truncated_price_history(tmp_path, monkeypatch):
     monkeypatch.setattr(rb, "STATE_DIR", str(tmp_path))
     short = ([f"D{i:05d}" for i in range(400)], [100.0 + (i % 7) for i in range(400)])
@@ -316,10 +371,10 @@ def test_run_refuses_a_truncated_price_history(tmp_path, monkeypatch):
 def test_run_end_to_end_with_injected_sources_alerts_only_on_change(tmp_path, monkeypatch):
     monkeypatch.setattr(rb, "STATE_DIR", str(tmp_path))
     px = _synthetic_closes(n=6000)
-    dates = [f"2000-01-{i:05d}" for i in range(len(px))]       # not real dates; only ordering matters
+    dates = _sessions(len(px))                                  # real weekdays to 23 Dec 2026, the last 15 sessions complete
     sent = []
     args = dict(publish=False, fetch_closes=lambda: (dates, px), fetch_curves=lambda: {},
-                notifier=lambda text: sent.append(text) or True, log=lambda *_: None)
+                notifier=lambda text: sent.append(text) or True, log=lambda *_: None, now_et=AFTER_CLOSE)
     snap1 = rb.run(**args)                       # first run: no previous state -> no alert
     assert sent == [] and snap1["asOf"] == dates[-1]
     snap2 = rb.run(**args)                       # same data -> same colours -> no alert
@@ -333,8 +388,8 @@ def test_run_end_to_end_with_injected_sources_alerts_only_on_change(tmp_path, mo
 def test_a_failed_alert_is_sent_again_next_run(tmp_path, monkeypatch):
     monkeypatch.setattr(rb, "STATE_DIR", str(tmp_path))
     px = _synthetic_closes(n=6000)
-    dates = [f"2000-01-{i:05d}" for i in range(len(px))]
-    base = dict(publish=False, fetch_closes=lambda: (dates, px), fetch_curves=lambda: {}, log=lambda *_: None)
+    dates = _sessions(len(px))
+    base = dict(publish=False, fetch_closes=lambda: (dates, px), fetch_curves=lambda: {}, log=lambda *_: None, now_et=AFTER_CLOSE)
     rb.run(**base, notifier=lambda text: True)
     st = rb.load_state(); st["last_snapshot"]["dials"]["slow"]["colour"] = "grey"; rb.save_state(st)
     rb.run(**base, notifier=lambda text: False)  # Telegram down: the change must not be forgotten

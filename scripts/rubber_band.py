@@ -529,6 +529,13 @@ STATE_DIR = os.path.expanduser(os.environ.get("RUBBER_BAND_STATE_DIR", "~/.confi
 
 MIN_BARS = 5000          # QQQ has ~6,900 bars since 1999; far fewer = a truncated feed, refuse to publish
 CLOSE_FINAL_ET = (16, 5)  # a bar dated today is only trusted after 16:05 ET
+SESSIONS_CHECKED = 15     # every NYSE session among the last 15 finished ones must be in the series (23 Dec 2026)
+# = dashboard/lib/marketClock.js NYSE_HOLIDAYS (tests/test_rubber_band.py fails on drift). Past 2028 every weekday counts.
+NYSE_HOLIDAYS = {
+    "2026-01-01", "2026-01-19", "2026-02-16", "2026-04-03", "2026-05-25", "2026-06-19", "2026-07-03", "2026-09-07", "2026-11-26", "2026-12-25",
+    "2027-01-01", "2027-01-18", "2027-02-15", "2027-03-26", "2027-05-31", "2027-06-18", "2027-07-05", "2027-09-06", "2027-11-25", "2027-12-24",
+    "2028-01-17", "2028-02-21", "2028-04-14", "2028-05-29", "2028-06-19", "2028-07-04", "2028-09-04", "2028-11-23", "2028-12-25",
+}
 
 
 def trim_intraday(dates, px, now_et=None):
@@ -545,17 +552,38 @@ def trim_intraday(dates, px, now_et=None):
     return dates, px
 
 
+def missing_sessions(dates, now_et=None):
+    """NYSE sessions among the last SESSIONS_CHECKED finished ones that the series lacks. 23 Dec 2026: Yahoo served
+    22 Dec's QQQ close as null, the row was dropped, and RSI and the dials read 21 -> 23 Dec as one bar."""
+    if now_et is None:
+        from zoneinfo import ZoneInfo
+        now_et = datetime.now(ZoneInfo("America/New_York")).replace(tzinfo=None)
+    day, want = now_et.date() - timedelta(days=1 if (now_et.hour, now_et.minute) < CLOSE_FINAL_ET else 0), []
+    while len(want) < SESSIONS_CHECKED:
+        if day.weekday() < 5 and day.isoformat() not in NYSE_HOLIDAYS:
+            want.append(day.isoformat())
+        day -= timedelta(days=1)
+    have = set(dates)
+    return sorted(d for d in want if d not in have)
+
+
 def fetch_qqq_closes(ticker="QQQ", adjusted=True):
     """Full-history daily closes from yfinance (the Mac mini can reach it; Vercel cannot).
     ADJUSTED closes: verified bit-for-bit against Composer's own RSI(QQQ,10)<32 trigger
     days (194/194 since 2010); raw closes disagree on 4 days. See docs/rubber-band.md."""
     import yfinance as yf
-    df = yf.Ticker(ticker).history(period="max", auto_adjust=adjusted, actions=False)
+    t = yf.Ticker(ticker)
+    df = t.history(period="max", auto_adjust=adjusted, actions=False)
     if df is None or df.empty:
         raise RuntimeError("yfinance returned no rows for %s" % ticker)
     df = df[df["Close"].notna()]
     dates = [d.strftime("%Y-%m-%d") for d in df.index]
-    return trim_intraday(dates, [float(v) for v in df["Close"].tolist()])
+    px = [float(v) for v in df["Close"].tolist()]
+    q = t.history_metadata   # the same reply's quote fills a last day it lacks, only when the quote is dated that day
+    qd, qp = q.get("regularMarketTime"), q.get("regularMarketPrice")
+    if qd is not None and qp and qd.strftime("%Y-%m-%d") > dates[-1]:
+        dates.append(qd.strftime("%Y-%m-%d")); px.append(float(qp))
+    return trim_intraday(dates, px)
 
 
 def _composer_headers():
@@ -702,7 +730,7 @@ def defensive_summary(path=None):
 
 
 def run(out_path=None, publish=True, alert=True, fetch_closes=None,
-        fetch_curves=None, publisher=None, notifier=None, log=print):
+        fetch_curves=None, publisher=None, notifier=None, log=print, now_et=None):
     # defaults resolved at call time so tests (and monkeypatching) can swap the I/O
     fetch_closes = fetch_closes or fetch_qqq_closes
     fetch_curves = fetch_curves or fetch_all_curves
@@ -712,6 +740,9 @@ def run(out_path=None, publish=True, alert=True, fetch_closes=None,
     dates, px = fetch_closes()
     if len(px) < MIN_BARS:
         raise RuntimeError(f"price history too short ({len(px)} bars < {MIN_BARS}) — refusing to publish")
+    gone = missing_sessions(dates, now_et)
+    if gone:   # refuse: last night's snapshot stays (the site grades its asOf), the run fails and alerts
+        raise RuntimeError(f"no close for session(s) {', '.join(gone[:3])} — refusing to publish")
     log(f"  closes: {len(px)} bars {dates[0]} → {dates[-1]}")
     curves = fetch_curves()
     snap = build_snapshot(dates, px, curves)

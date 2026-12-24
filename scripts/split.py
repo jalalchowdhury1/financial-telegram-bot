@@ -3,7 +3,8 @@
 
 No broker or Composer call. It starts from the two totals Jalal last read off Composer
 (the anchor, kept only on this Mac in ~/.config/split-anchor.json) and rolls each one
-forward with a replay curve of that algo on the night shift's engine (refresh()). Only percentages leave the
+forward on Composer's own curve of that algo (the copy own-watch saves each morning), carried on by a replay on the
+night shift's engine (refresh()) for the days Composer has not served yet. Only percentages leave the
 Mac: {asOf, main, target, band, anchored, history of main %} goes to a secret gist that /api/split relays.
 
   split.py run                       publish today's split
@@ -18,13 +19,14 @@ import datetime, json, os, subprocess, sys, tempfile, zoneinfo
 CFG = os.path.expanduser("~/.config/split-anchor.json")
 HIST = os.path.expanduser("~/.config/split-history.json")
 CURVES = os.path.expanduser("~/PycharmProjects/composer-auto-research/nightshift/state/curve-{}.json")
+OWN = os.path.expanduser("~/.config/own-watch/trees/last.json")   # Composer's own trees + curves, saved by own-watch 06:25 (Mac only)
+GAP = 0.25   # points: an engine day further than this from Composer's since the anchor is noted in the log
 GH = "/opt/homebrew/bin/gh"
 DAY0 = datetime.date(1970, 1, 1)
 
 
-def rolled(usd, sid, anchor, path=None, upto=None):
+def rolled(usd, curve, anchor, upto=None):
     """usd on the anchor day -> (usd at the curve's last close up to day `upto`, that close's date)."""
-    curve = {int(k): v for k, v in json.load(open(path or CURVES.format(sid))).items()}
     a = max(d for d in curve if d <= (datetime.date.fromisoformat(anchor) - DAY0).days)
     last = max(d for d in curve if upto is None or d <= upto)
     return usd * curve[last] / curve[a], str(DAY0 + datetime.timedelta(last))
@@ -42,15 +44,17 @@ def refresh(cfg):
     GET of each tree, no backtest call), back to back on one price pack, so both curves end on the same close. 16 Dec
     2026: the 01:30 night shift met Yahoo's empty 15 Dec bar, the pack was refilled at 07:09, and Main's night-shift
     curve stayed a day behind Opposite 3's. A failed replay keeps that seat's last file; its error is returned."""
-    code = ("import json,os,sys; from nightshift import run as R; t=R.composer_tree(sys.argv[1]); "
-            "c=R.run_bt(t,sys.argv[2])['curve']; json.dump(c,open(sys.argv[3]+'.tmp','w')); os.replace(sys.argv[3]+'.tmp',sys.argv[3])")
-    failed = []
+    code = ("import hashlib,json,os,sys; from nightshift import run as R; t=R.composer_tree(sys.argv[1]); "
+            "s=hashlib.sha256(json.dumps(t,sort_keys=True).encode()).hexdigest()[:12]; "
+            "c=R.run_bt(t,sys.argv[2])['curve']; json.dump(c,open(sys.argv[3]+'.tmp','w')); os.replace(sys.argv[3]+'.tmp',sys.argv[3]); print('sha',s)")
+    failed, live = [], {}   # live: each replayed seat's tree sha (as main-match's), stored at `set`, checked every run
     for seat in ("main", "shartino"):
         if not own_curve(cfg, seat): continue
         r = subprocess.run(["/usr/bin/python3", "-c", code, cfg[seat]["sid"], cfg[seat]["start"], own_curve(cfg, seat)],
                            cwd=os.path.dirname(os.path.dirname(os.path.dirname(CURVES))), capture_output=True, text=True, timeout=300)
         if r.returncode: failed.append(f"{seat} replay failed: {r.stderr.strip()[-200:]}")
-    return failed
+        else: live[seat] = next((l[4:] for l in r.stdout.splitlines() if l.startswith("sha ")), None)
+    return failed, live
 
 
 def topup_due(snap, cfg, today):
@@ -58,6 +62,7 @@ def topup_due(snap, cfg, today):
     protects while it is topped back up; quarterly had the smallest fall in the study). Under 1 point off = no card."""
     t = cfg.get("topup")
     if not t or today < t["next"]: return None
+    if snap.get("flag"): return f"<b>⚖️ Top-up day · no move yet</b>\n{snap['flag']}: the split is not confirmed."
     m, tg, o = snap["main"], snap["target"], snap["other"]
     if abs(m - tg) < 1: return ""
     move = f"Move {round(100 * (m - tg) / m)}% of Main → {o}" if m > tg else f"Move {round(100 * (tg - m) / (100 - m))}% of {o} → Main"
@@ -70,6 +75,8 @@ def remind(snap, cfg):
     if text is None or datetime.datetime.now().hour < 9: return
     if text:
         sys.dont_write_bytecode = True; sys.path.append(os.path.expanduser("~/.local/bin")); import now_ring
+        if snap.get("flag"):   # no move while a flag stands: the why once on the Now page, and `next` stays, so the move comes when it clears
+            now_ring.rang(f"split:topup:{cfg['topup']['next']}:flag", "split", message=text, tone="amber", ttl_h=72); return
         if not now_ring.rang(f"split:topup:{cfg['topup']['next']}", "split", message=text, tone="amber", ttl_h=72):
             env = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), ".env")
             tok = next(l.split("=", 1)[1].strip().strip("\"'") for l in open(env) if l.startswith("TELEGRAM_TOKEN="))
@@ -82,15 +89,45 @@ def remind(snap, cfg):
     write_cfg({**json.load(open(CFG)), "topup": {**cfg["topup"], "next": str(nxt)}})
 
 
-def snapshot(cfg):
-    paths = {k: own_curve(cfg, k) or CURVES.format(cfg[k]["sid"]) for k in ("main", "shartino")}
-    end = min(max(map(int, json.load(open(p)))) for p in paths.values())   # the latest close both have: a curve a day behind = an older tile (dated, graded), not none
-    main, d1 = rolled(cfg["main"]["usd"], cfg["main"]["sid"], cfg["date"], paths["main"], end)
-    shar, d2 = rolled(cfg["shartino"]["usd"], cfg["shartino"]["sid"], cfg["date"], paths["shartino"], end)
+def seat_name(cfg, k): return "Main" if k == "main" else cfg[k].get("name", "Opposite 3")
+
+
+def seat_curves(cfg):
+    """{seat: curve} on Composer's own curve (own-watch's copy, found by the tree's id = the seat's sid) for every day it has
+    served, carried on by the engine's moves for the days since (own-watch's splice), + flags: a seat whose engine day moved
+    more than GAP points off Composer's since the anchor, or with no Composer curve to check it on. 23 Dec 2026: a payout the
+    price pack lacked cost Opposite 3 4.2 points on 21 Dec on the engine, and the tile read 0.8 point too much Main."""
+    try: own = json.load(open(OWN))
+    except FileNotFoundError: own = {"T": {}, "C": {}}
+    a = (datetime.date.fromisoformat(cfg["date"]) - DAY0).days
+    out, flags = {}, []
+    for k in ("main", "shartino"):
+        eng = {int(d): v for d, v in json.load(open(own_curve(cfg, k) or CURVES.format(cfg[k]["sid"]))).items()}
+        key = next((o for o, t in own["T"].items() if t.get("id") == cfg[k]["sid"]), None)
+        comp = {(datetime.date.fromisoformat(d) - DAY0).days: v for d, v in own["C"].get(key, {}).items()}
+        if not comp:
+            flags.append(f"{seat_name(cfg, k)}: no Composer curve"); out[k] = eng; continue
+        both = sorted(d for d in comp if d in eng)
+        off = [d for p, d in zip(both, both[1:]) if d > a and abs(100 * (eng[d] / eng[p] - comp[d] / comp[p])) > GAP]
+        if off: print(f"note · {seat_name(cfg, k)} engine ≠ Composer on {DAY0 + datetime.timedelta(off[-1])}: Composer's curve is the one used")   # the number is right, so no flag: a flag would hold the top-up until a re-anchor
+        L = max(comp)
+        out[k] = {**comp, **{d: comp[L] * v / eng[L] for d, v in eng.items() if d > L}} if L in eng else comp
+    return out, flags
+
+
+def snapshot(cfg, live=None):
+    """live: {seat: tree sha} from refresh(); a seat whose anchor stored another sha was edited since (no sha stored = no check)."""
+    c, flags = seat_curves(cfg)
+    flags += [f"{seat_name(cfg, k)} edited since the anchor · re-anchor" for k in ("main", "shartino")
+              if cfg[k].get("sha") and (live or {}).get(k) and live[k] != cfg[k]["sha"]]
+    end = min(max(v) for v in c.values())   # the latest close both have: a curve a day behind = an older tile (dated, graded), not none
+    main, d1 = rolled(cfg["main"]["usd"], c["main"], cfg["date"], end)
+    shar, d2 = rolled(cfg["shartino"]["usd"], c["shartino"], cfg["date"], end)
     if d1 != d2: raise SystemExit(f"curves have no shared last close: {d1} / {d2}")
-    return {"asOf": d1, "main": round(100 * main / (main + shar), 2), "target": cfg["target"],
+    snap = {"asOf": d1, "main": round(100 * main / (main + shar), 2), "target": cfg["target"],
             "band": cfg["band"], "anchored": cfg["date"], "other": cfg["shartino"].get("name", "Opposite 3"),
             "generatedAt": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")}
+    return {**snap, "flag": " · ".join(flags)} if flags else snap
 
 
 def with_history(snap, cfg):
@@ -107,6 +144,12 @@ def with_history(snap, cfg):
                "days": {str(DAY0 + datetime.timedelta(d)): round(100 * usd("main", d) / (usd("main", d) + usd("shartino", d)), 2)
                         for d in sorted(c["main"]) if a - 92 <= d < a and d in c["shartino"]}}
     log["days"][snap["asOf"]] = snap["main"]
+    c = seat_curves(cfg)[0]
+    for d in sorted(log["days"])[-10:]:   # the last 10 days again on today's curves, so a day the engine got wrong heals; days up to the anchor were rolled from older totals and stay
+        n = (datetime.date.fromisoformat(d) - DAY0).days
+        if d > cfg["date"] and n in c["main"] and n in c["shartino"]:
+            m, s = (rolled(cfg[k]["usd"], c[k], cfg["date"], n)[0] for k in ("main", "shartino"))
+            log["days"][d] = round(100 * m / (m + s), 2)
     json.dump(log, open(HIST + ".tmp", "w")); os.replace(HIST + ".tmp", HIST)
     return {**snap, "logFrom": log["from"], "history": sorted(log["days"].items())[-400:]}
 
@@ -136,24 +179,26 @@ def last_close_day(now=None):
     return str(now.date() if now.hour >= 16 else now.date() - datetime.timedelta(1))
 
 
-def new_anchor(cfg, main, shartino, date=None):
-    """cfg with a new anchor; raises before anything is saved when a value is off."""
+def new_anchor(cfg, main, shartino, date=None, live=None):
+    """cfg with a new anchor (+ each replayed seat's tree sha from refresh(), an old one dropped); raises before anything is
+    saved when a value is off."""
     date = str(datetime.date.fromisoformat(date)) if date else last_close_day()
     if min(main, shartino) <= 0 or date > str(datetime.date.today()):
         raise SystemExit("set: both totals must be above 0 and the date not in the future")
-    cfg = {**cfg, "date": date, "main": {**cfg["main"], "usd": main}, "shartino": {**cfg["shartino"], "usd": shartino}}
+    seat = lambda k, usd: {**{x: v for x, v in cfg[k].items() if x != "sha"}, "usd": usd, **({"sha": live[k]} if (live or {}).get(k) else {})}
+    cfg = {**cfg, "date": date, "main": seat("main", main), "shartino": seat("shartino", shartino)}
     snapshot(cfg)   # a bad anchor fails here, before it is saved
     return cfg
 
 
 if __name__ == "__main__":
     cfg = json.load(open(CFG))
-    failed = refresh(cfg)
+    failed, live = refresh(cfg)
     if sys.argv[1] == "set":
-        cfg = new_anchor(cfg, float(sys.argv[2]), float(sys.argv[3]), sys.argv[4] if len(sys.argv) > 4 else None)
+        cfg = new_anchor(cfg, float(sys.argv[2]), float(sys.argv[3]), sys.argv[4] if len(sys.argv) > 4 else None, live)
         write_cfg(cfg)
-    snap = with_history(snapshot(cfg), cfg)
+    snap = with_history(snapshot(cfg, live), cfg)
     publish(snap, cfg)
     if sys.argv[1] == "run": remind(snap, cfg)
     print(f"=== split {json.dumps({**snap, 'history': len(snap['history'])})} ===")
-    if failed: raise SystemExit("; ".join(failed))   # published the latest shared close; the job still shows red
+    if failed or "flag" in snap: raise SystemExit("; ".join(failed + ([snap["flag"]] if "flag" in snap else [])))   # published the latest shared close (+ its flag); the job still shows red
