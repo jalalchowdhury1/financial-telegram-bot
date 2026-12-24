@@ -24,6 +24,9 @@ OWN = os.path.expanduser("~/.config/own-watch/trees/last.json")   # Composer's o
 GAP = 0.25   # points: an engine day further than this from Composer's since the anchor is noted in the log
 GH = "/opt/homebrew/bin/gh"
 EARLY = {"2026-11-27", "2026-12-24", "2027-11-26", "2028-07-03", "2028-11-24"}   # 13:00 closes: EARLY_CLOSES in dashboard/lib/marketClock.js
+HOLIDAYS = {"2026-01-01", "2026-01-19", "2026-02-16", "2026-04-03", "2026-05-25", "2026-06-19", "2026-07-03", "2026-09-07", "2026-11-26", "2026-12-25",
+            "2027-01-01", "2027-01-18", "2027-02-15", "2027-03-26", "2027-05-31", "2027-06-18", "2027-07-05", "2027-09-06", "2027-11-25", "2027-12-24",
+            "2028-01-17", "2028-02-21", "2028-04-14", "2028-05-29", "2028-06-19", "2028-07-04", "2028-09-04", "2028-11-23", "2028-12-25"}   # NYSE_HOLIDAYS in the same file
 DAY0 = datetime.date(1970, 1, 1)
 
 
@@ -149,6 +152,7 @@ def with_history(snap, cfg):
                "days": {str(DAY0 + datetime.timedelta(d)): round(100 * usd("main", d) / (usd("main", d) + usd("shartino", d)), 2)
                         for d in sorted(c["main"]) if a - 92 <= d < a and d in c["shartino"]}}
     if snap["asOf"] >= cfg["date"]: log["days"][snap["asOf"]] = snap["main"]   # a new anchor whose close is not served yet: the close before keeps the split it had (20 Nov 2026)
+    else: log["days"][cfg["date"]] = snap["main"]   # and the anchor day has the new one, so the pop-up ends where the tile is
     c = seat_curves(cfg)[0]
     for d in sorted(log["days"])[-10:]:   # the last 10 days again on today's curves, so a day the engine got wrong heals; days up to the anchor were rolled from older totals and stay
         n = (datetime.date.fromisoformat(d) - DAY0).days
@@ -178,10 +182,16 @@ def publish(snap, cfg):
 
 
 def last_close_day(now=None):
-    """The day whose close the totals on his screen are: today from 16:00 New York time (13:00 on a half day), else yesterday
-    (a weekend or holiday maps back to the last session inside rolled())."""
+    """The day whose close the totals on his screen are: today from 16:00 New York time (13:00 on a half day), else yesterday."""
     now = now or datetime.datetime.now(zoneinfo.ZoneInfo("America/New_York"))
     return str(now.date() if now.hour >= (13 if str(now.date()) in EARLY else 16) else now.date() - datetime.timedelta(1))
+
+
+def session(day):
+    """That day, or the last session before it on a weekend or holiday: the close its totals are."""
+    d = datetime.date.fromisoformat(day)
+    while d.weekday() > 4 or str(d) in HOLIDAYS: d -= datetime.timedelta(1)
+    return str(d)
 
 
 def new_anchor(cfg, main, shartino, date=None, live=None):
@@ -190,6 +200,7 @@ def new_anchor(cfg, main, shartino, date=None, live=None):
     date = str(datetime.date.fromisoformat(date)) if date else last_close_day()
     if min(main, shartino) <= 0 or date > str(datetime.date.today()):
         raise SystemExit("set: both totals must be above 0 and the date not in the future")
+    date = session(date)
     seat = lambda k, usd: {**{x: v for x, v in cfg[k].items() if x != "sha"}, "usd": usd, **({"sha": live[k]} if (live or {}).get(k) else {})}
     cfg = {**cfg, "date": date, "main": seat("main", main), "shartino": seat("shartino", shartino)}
     snapshot(cfg)   # a bad anchor fails here, before it is saved
@@ -200,6 +211,7 @@ if __name__ == "__main__":
     cfg = json.load(open(CFG))
     failed, live = refresh(cfg)
     if sys.argv[1] == "set":
+        if failed: raise SystemExit("; ".join(failed) + " · nothing saved, run set again")   # an anchor with no tree stamp never says "edited since the anchor"
         cfg = new_anchor(cfg, float(sys.argv[2]), float(sys.argv[3]), sys.argv[4] if len(sys.argv) > 4 else None, live)
         write_cfg(cfg)
     snap = with_history(snapshot(cfg, live), cfg)

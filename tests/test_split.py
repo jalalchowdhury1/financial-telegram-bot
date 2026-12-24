@@ -84,6 +84,7 @@ def test_no_date_means_the_last_close_not_today(curves):
     assert split.last_close_day(datetime.datetime(2026, 12, 24, 13, 30, tzinfo=ny)) == "2026-12-24"  # and after it
     clock = open(os.path.join(os.path.dirname(split.__file__), "..", "dashboard", "lib", "marketClock.js")).read()
     assert split.EARLY == set(re.findall(r"\d{4}-\d\d-\d\d", re.search(r"EARLY_CLOSES = new Set\((.*?)\)", clock)[1]))
+    assert split.HOLIDAYS == set(re.findall(r"'(\d{4}-\d\d-\d\d)':", re.search(r"NYSE_HOLIDAYS = \{(.*?)\};", clock, re.S)[1]))
 
 
 def test_a_bad_set_is_refused_before_it_is_saved(curves):
@@ -92,6 +93,16 @@ def test_a_bad_set_is_refused_before_it_is_saved(curves):
         with pytest.raises((SystemExit, ValueError)): split.new_anchor(cfg(), *bad)
     ok = split.new_anchor(cfg(), 600.0, 400.0, "2026-11-13")
     assert (ok["main"], ok["date"]) == ({"sid": "M", "usd": 600.0}, "2026-11-13") and split.snapshot(ok)["main"] == 60.0
+
+
+def test_a_weekend_or_holiday_anchor_is_the_session_before(curves):
+    """FAKE: set on a Sunday, the pop-up kept Friday's old split until Monday's close was served."""
+    curves("M", {DAY - 1: 10.0, DAY: 10.0}); curves("S", {DAY - 1: 4.0, DAY: 4.0})
+    split.with_history(split.snapshot(cfg()), cfg())
+    new = split.new_anchor(cfg(), 600.0, 400.0, "2026-11-15")
+    snap = split.with_history(split.snapshot(new), new)
+    assert new["date"] == "2026-11-13" and snap["main"] == 60.0 and list(snap["history"][-1]) == ["2026-11-13", 60.0]
+    assert (split.session("2026-11-26"), split.session("2027-07-05")) == ("2026-11-25", "2027-07-02")
 
 
 def test_a_replay_that_hangs_is_a_failed_seat_not_a_stopped_publish(monkeypatch, tmp_path):
@@ -106,6 +117,7 @@ def test_an_anchor_set_before_its_close_is_served_leaves_the_close_before_as_it_
     split.with_history(split.snapshot(cfg()), cfg())
     moved = {**cfg("2026-11-16"), "main": {"sid": "M", "usd": 600.0}, "shartino": {"sid": "S", "usd": 400.0}}
     assert dict(split.with_history(split.snapshot(moved), moved)["history"])["2026-11-13"] == 70.0       # it was published as 70
+    assert json.load(open(split.HIST))["days"]["2026-11-16"] == 60.0            # and the chart ends on the tile's new split
     curves("M", {**m, DAY + 3: 10.0}); curves("S", {**s, DAY + 3: 4.0})
     assert [list(x) for x in split.with_history(split.snapshot(moved), moved)["history"][-2:]] == [["2026-11-13", 70.0], ["2026-11-16", 60.0]]
 
@@ -240,3 +252,17 @@ def test_a_flag_publishes_then_ends_the_run_non_ok(tmp_path, monkeypatch):
     with pytest.raises(SystemExit, match="no Composer curve"):
         runpy.run_path(split.__file__, run_name="__main__")
     assert gh[0]["flag"] == "Main: no Composer curve · Opposite 3: no Composer curve" and gh[0]["asOf"] == "2026-11-16"
+
+
+def test_a_failed_replay_stops_set_before_anything_is_saved(tmp_path, monkeypatch):
+    """FAKE home: the seat's replay hangs, so the anchor (and its tree stamp) stays as it was and nothing is published."""
+    import runpy
+    (tmp_path / ".config").mkdir(); path = tmp_path / ".config/split-anchor.json"
+    c = {**cfg(), "main": {"sid": "M", "usd": 700.0, "sha": "aaaaaaaaaaaa", "curve": str(tmp_path / "m"), "start": "2013-10-01"}, "gist": "FAKE"}
+    path.write_text(json.dumps(c)); calls = []
+    def hang(args, **kw): calls.append(args[0]); raise split.subprocess.TimeoutExpired(args, kw["timeout"])
+    monkeypatch.setenv("HOME", str(tmp_path)); monkeypatch.setattr(sys, "argv", ["split.py", "set", "600", "400", "2026-11-13"])
+    monkeypatch.setattr(split.subprocess, "run", hang)
+    with pytest.raises(SystemExit, match="main replay failed.*nothing saved"):
+        runpy.run_path(split.__file__, run_name="__main__")
+    assert json.loads(path.read_text()) == c and calls == ["/usr/bin/python3"]

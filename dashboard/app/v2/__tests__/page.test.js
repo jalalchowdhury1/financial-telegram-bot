@@ -424,7 +424,7 @@ describe('the top line', () => {
             const t = await show({ ...snap, logFrom: '2026-11-13', history: [['2026-11-11', 69.5], ['2026-11-12', 71.09], ['2026-11-13', 71.12], ['2026-11-16', 72.4]] });
             fireEvent.click(t);
             const d = await screen.findByRole('dialog');
-            expect(d.textContent).toContain('Main 72.4% now · target 70%');
+            expect(d.textContent).toContain('Main 71.1% now · target 70%'); // the tile's own number
             expect(d.textContent).toContain('High 72.4% · Nov 16, 2026');
             expect(d.textContent).toContain('Low 69.5% · Nov 11, 2026');
             expect(d.textContent).toContain('Dashed = before Nov 13, 2026');

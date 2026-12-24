@@ -1589,7 +1589,7 @@ html.sheet-open .v2-signals .tooltip-trigger.tooltip-open::before { display: non
 .v2-tc-row.is-head { color: var(--ink-3); }
 .v2-tc-row.is-head b { font-weight: 400; }
 .v2-tc-row.is-tripped b { color: var(--warn); }
-.v2-tc-row:is(.is-ok, .is-tripped, .is-unread) b { min-width: 0; }
+.v2-tc-row:is(.is-ok, .is-paused, .is-tripped, .is-unread) b { min-width: 0; }
 .v2-tc-sheet .v2-sh-row + .v2-sh-row { color: var(--ink-2); }
 .v2-tc-sheet .v2-sh-row { padding: 5px 0; border-bottom: 1px solid var(--line); }
 .v2-tc-sheet .v2-tc-row { overflow-x: auto; }   /* a long name + note scrolls inside its row on a phone, never wraps */

@@ -11,10 +11,11 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import useSheetLock, { useSheetFocus } from './useSheetLock';
 import { getJson } from '../lib/loadJson';
-import { publicOwn } from '../lib/own';
+import { publicOwn, alarmsNow } from '../lib/own';
 import { ownStale } from '../lib/servedFreshness';
 import { jumpToCard } from './WhatMoved';
 import { SplitChart } from './SplitHistory';
+import { day as dayYear } from './SignalStudy';
 import { day, KIND, NearCharts, HoldsCharts, SplitZone, AlarmCharts, RaceCharts } from './TodayCharts';
 
 export const TODAY_LINKS = [
@@ -112,6 +113,8 @@ export default function TodayCard({ sig, tick, bust }) {
     const s = sig || {}, near = own?.near, nearAt = near ? nearDay(own) : null, held = holdsText(own?.holds);
     const tripped = own ? own.alarms.filter((a) => a.state === 'tripped').length : 0;
     const unreadN = own ? own.alarms.filter((a) => a.state === 'unread').length : 0;
+    const alarms = own ? alarmsNow(own) : [], pausedN = alarms.filter((a) => a.state === 'paused').length;
+    const quiet = `${alarms.length - unreadN - pausedN} quiet${pausedN ? ` · ${pausedN} paused` : ''}`;
     const ahead = own?.race ? own.race.rows.filter((r) => r.vs > 0).length : 0;
     const wait = (x) => (x === undefined ? '…' : 'N/A');
     const ch = own?.charts || {};
@@ -121,7 +124,7 @@ export default function TodayCard({ sig, tick, bust }) {
         { k: 'holds', label: 'Holds', value: held || (own === undefined ? '…' : 'N/A') },
         { k: 'near', label: near ? (near.side === 'dip' ? 'Dip rule' : 'Hot rule') : 'Dip/hot rule', value: near ? `${gapText(near)} · ${nearAt || `${near.side} side`}` : own === undefined ? '…' : 'N/A', tone: near?.gap === 0 ? 'warn' : '' },
         { k: 'split', label: 'Split', value: s.split ? `${s.split.main} / ${100 - s.split.main}` : wait(s.split), tone: s.split?.out ? 'warn' : '' },
-        { k: 'alarms', label: 'Alarms', value: own ? (tripped ? `${tripped} tripped${unreadN ? ` · ${unreadN} unread` : ''}` : unreadN ? `${unreadN} unread` : `${own.alarms.length} quiet`) : own === undefined ? '…' : 'unread', tone: tripped ? 'warn' : '' },
+        { k: 'alarms', label: 'Alarms', value: own ? (tripped ? `${tripped} tripped${unreadN ? ` · ${unreadN} unread` : ''}` : unreadN ? `${unreadN} unread` : quiet.split(' · ')[0]) : own === undefined ? '…' : 'unread', tone: tripped ? 'warn' : '' },
         { k: 'race', label: 'Race', value: own?.race ? `day ${own.race.day} · ${ahead} of ${own.race.rows.length} ahead` : own === undefined ? '…' : 'N/A' },
     ];
 
@@ -192,11 +195,11 @@ export default function TodayCard({ sig, tick, bust }) {
                 </Sheet>
             )}
             {open === 'alarms' && (
-                <Sheet title="Alarms" head={own ? `${tripped ? `${tripped} tripped` : `${own.alarms.length - unreadN} quiet`}${unreadN ? ` · ${unreadN} unread` : ''} · as of ${day(own.asof)}${bk}` : 'Unread'} onClose={close}>
-                    {own && (ch.slide || ch.fall || ch.book || ch.dips) ? <AlarmCharts alarms={own.alarms} charts={ch} /> : own ? own.alarms.map((a) => (
+                <Sheet title="Alarms" head={own ? `${tripped ? `${tripped} tripped` : quiet}${unreadN ? ` · ${unreadN} unread` : ''} · as of ${day(own.asof)}${bk}` : 'Unread'} onClose={close}>
+                    {own && (ch.slide || ch.fall || ch.book || ch.dips) ? <AlarmCharts alarms={alarms} charts={ch} /> : own ? alarms.map((a) => (
                         <div key={a.id} className={`v2-sh-row v2-tc-row is-${a.state}`}><span>{a.name}</span><span><b>{a.state === 'ok' ? 'quiet' : a.state}</b>{a.note}</span></div>
                     )) : null}
-                    <Say lines={own ? ['Checked each morning on what you own.', bk && 'Composer was not read today.', bk && 'Its saved numbers, moved on by our own engine.', ...(!ch.dips && own.alarms.some((a) => a.id === 'dip' && a.state === 'tripped')
+                    <Say lines={own ? ['Checked each morning on what you own.', pausedN > 0 && `Ballast slide paused to about ${dayYear(own.slide_paused_until)}.`, pausedN > 0 && own.slide_paused_why && `Paused: ${own.slide_paused_why}.`, bk && 'Composer was not read today.', bk && 'Its saved numbers, moved on by our own engine.', ...(!ch.dips && own.alarms.some((a) => a.id === 'dip' && a.state === 'tripped')
                         ? ['Dip engine: the dip buys added up to a loss.', 'Normal only in a crash like 2001 or 2008.', 'Stays lit about 2 months after.'] : [])]
                         : ['The morning check could not be read.', 'Missing, broken or over 30 h old.']} />
                 </Sheet>

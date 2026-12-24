@@ -87,7 +87,11 @@ function charts(c, asof, race, day) {   // day = the day the feed was made: the 
  * or null when the feed is not one the card can trust. A race, holds or near that fails its checks is dropped alone (null); the feed fails on
  * anything the job cannot write: not exactly the four alarms, a name or note off the list, a race runner off the list or twice, a holds kind
  * twice, or an asof that is no calendar date or after the day it was made. src is 'backup' (Composer was not read: its saved curves, carried on by our own engine) or null.
+ * slide_paused_until / slide_paused_why ride along only when sent.
  */
+// The slide alarm's pause: the day it ends, and why in plain words (the same letters as isText, plus , : ; and brackets).
+const isWhy = (t) => typeof t === 'string' && t.length <= 60 && isText(t.replace(/[,:;()]/g, ''), 60);
+const paused = (s) => (isRealDate(s.slide_paused_until) ? { slide_paused_until: s.slide_paused_until, ...(isWhy(s.slide_paused_why) ? { slide_paused_why: s.slide_paused_why } : {}) } : {});
 export function publicOwn(s, now = Date.now()) {
     if (!s || s.v !== 1 || typeof s.made !== 'string' || !STAMP.test(s.made) || !isRealDate(s.made.slice(0, 10)) || !(Date.parse(s.made) <= now + AHEAD_MS)) return null;
     if (!isRealDate(s.asof) || s.asof > s.made.slice(0, 10) || !Array.isArray(s.alarms) || s.alarms.length !== 4) return null;
@@ -97,7 +101,10 @@ export function publicOwn(s, now = Date.now()) {
     const rows = Array.isArray(s.race?.rows) ? s.race.rows : [];
     if (!once(rows.map((x) => x?.id)) || rows.some((x) => RUNNERS[x?.id] !== x?.name)) return null;
     const r = race(s.race, s.asof);
-    return { v: 1, made: s.made, asof: s.asof, holds: holds(s.holds), near: near(s.near), alarms, race: r, charts: charts(s.charts, s.asof, r, s.made.slice(0, 10)), src: s.src === 'backup' ? 'backup' : null };
+    return { v: 1, made: s.made, asof: s.asof, holds: holds(s.holds), near: near(s.near), alarms, race: r, charts: charts(s.charts, s.asof, r, s.made.slice(0, 10)), src: s.src === 'backup' ? 'backup' : null, ...paused(s) };
 }
+
+/** The four alarms as the card shows them: while the slide cannot trip (own-watch says so) it is paused, not quiet. */
+export const alarmsNow = (own) => own.alarms.map((a) => (a.id === 'ballast1' && a.state === 'ok' && own.slide_paused_until >= own.asof ? { ...a, state: 'paused' } : a));
 
 export const validateOwn = (s, now = Date.now()) => publicOwn(s, now) !== null;

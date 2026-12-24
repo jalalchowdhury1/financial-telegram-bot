@@ -215,6 +215,7 @@ night shift's replay curve (`composer-auto-research/nightshift/state/curve-<sid>
 broker or Composer call) and publishes PERCENTAGES ONLY to a secret gist → `/api/split` →
 the tile. It is an estimate: after he moves money, `split.py set MAIN_USD SHARTINO_USD [DATE]`.
 Re-anchor after any edit of a live tree too.
+`set` saves nothing when a replay failed (run it again), and dates a weekend or holiday anchor to the session before.
 **Main replays here too (16 Dec 2026):** the anchor's `main` block carries `curve: ~/.config/split-curve-main.json` +
 `start: 2013-10-01`, so `refresh()` replays Main AND the ballast back to back on one price pack (the 01:30 night-shift
 curve missed a close the pack gained at 07:09 → "curves end on different days", tile 42 h old). Don't drop Main's `curve`.
@@ -291,7 +292,8 @@ side `dip` = a buy-the-dip rule, `hot` = a step-aside rule; no ticker, no level)
 Verdict (`todayVerdict`), amber first in this order: split out of band (`Split 82 / 18`), each tripped alarm by its name,
 `Dip day` / `Hot day` (ONLY `own.near` gap 0, on the dip / hot side; taps to Dip/hot rule), `N off centre`, `Split totals old`; then grey: `Own feed unread` (feed missing,
 broken, v != 1 or `made` over 30 h: `ownStale`), `1 alarm unread` / `N alarms unread`, `Holds unread`, `Dip/hot unread`, `Race unread` (a read
-feed with that field null), `Split unread`, `Centred unread`. The Alarms cell and sheet say both counts ("1 tripped · 1 unread").
+feed with that field null), `Split unread`, `Centred unread`. The Alarms cell and sheet say both counts ("1 tripped · 1 unread"). While own.json
+sends `slide_paused_until` (its why in `slide_paused_why`) Ballast slide reads "paused", not "quiet" (`alarmsNow` in `lib/own.js`); a trip still shows.
 "Nothing to do" (green) only when every source was read and nothing is listed. Centred `unknown` (not checked) is unread on the card
 (`Centred unread`), though the strip itself stays quiet.
 Freshness item `own`: servedAgeH from `made`, grace = cap = 30 h (nothing served = red), read through `/api/own` as the card.
