@@ -143,6 +143,36 @@ describe('sheet VIX cross-checked against the CBOE close (audit B4)', () => {
         expect(r.fields.vixCurrent).toMatchObject({ value: '30.17', tier: 'main', live: true });
         expect(r.messages.join(' ')).toMatch(/16% off CBOE close 35\.89.*inside today's live range 29\.88–31\.48/);
     });
+    describe('the 3M cell gets the same check, and a frozen VIX takes it along (24 Dec 2026, FAKE)', () => {
+        const both = (cells, now, cnbc = noCnbc) => resolveLiveFields({
+            faults: new Set(), now: new Date(now), cnbc, fetchJson: async () => { throw new Error('x'); },
+            fetchText: async (u) => {
+                if (u === CBOE_URLS.vixCurrent) return 'DATE,OPEN,HIGH,LOW,CLOSE\n12/22/2026,17,17,17,17\n12/23/2026,22,22,22,22\n';
+                if (u === CBOE_URLS.vixThreeMonth) return 'DATE,OPEN,HIGH,LOW,CLOSE\n12/22/2026,18,18,18,18\n12/23/2026,20,20,20,20\n';
+                if (u.startsWith(GOOGLE_SHEETS.VIX)) return `VIX,VIX 3M\n${cells}\n`;
+                throw new Error('x');
+            },
+        });
+        const EVE = '2026-12-24T01:00:00Z', DAY = '2026-12-24T16:00:00Z';
+        test('closed: a frozen 3M → CBOE; a good pair is left alone', async () => {
+            const r = await both('22.00,25.00', EVE);
+            expect(r.fields.vixCurrent).toMatchObject({ value: '22.00', tier: 'main', live: true });
+            expect(r.fields.vixThreeMonth).toMatchObject({ value: '20.00', tier: 'cboe' });
+            const ok = await both('22.10,20.10', EVE);
+            for (const f of ['vixCurrent', 'vixThreeMonth']) expect(ok.fields[f]).toMatchObject({ tier: 'main', live: true });
+        });
+        test('a frozen VIX: its 3M neighbour is not used either, even inside the bar', async () => {
+            const r = await both('14.00,21.00', EVE);
+            expect([r.fields.vixCurrent.value, r.fields.vixThreeMonth.value]).toEqual(['22.00', '20.00']);
+            const open = await both('14.00,21.00', DAY);
+            for (const f of ['vixCurrent', 'vixThreeMonth']) expect(open.fields[f]).toMatchObject({ tier: 'main', live: false, stale: true });
+        });
+        test('a real spike day: a 3M inside its own live range stands', async () => {
+            const q = async ([s]) => ({ [s]: { low: 18, high: 27, asOf: '2026-12-24', lastTime: 'x' } });
+            expect((await both('22.00,26.00', DAY, q)).fields.vixThreeMonth).toMatchObject({ value: '26.00', live: true });
+        });
+    });
+
     test('market closed: a frozen sheet outside today\'s range, or a quote still on Friday → CBOE serves', async () => {
         for (const cnbc of [quote(20.5, 28.1), quote(13, 15, '2026-10-30')]) {
             const r = await run('14.84', '2026-11-01T21:00:00Z', cnbc);

@@ -240,8 +240,9 @@ it('⚡ the Jev card is saved when it lands, and the next open paints it from th
 
 describe('honest labels on the SPY and Fear & Greed cards', () => {
     const { todayET } = require('../../lib/marks');
-    const withChart = (lastDate) => ({
+    const withChart = (lastDate, pct) => ({
         ...spyPayload,
+        dailyChange: { value: 1.2, pct }, // the card's own move agrees with the sheet's: over 0.5 apart the card wins (24 Dec 2026)
         chartHistory: [
             { date: '2026-10-01', price: 606.1, ma50: 600, ma200: 580 },
             { date: lastDate, price: 612.34, ma50: 601, ma200: 580.1 },
@@ -251,7 +252,7 @@ describe('honest labels on the SPY and Fear & Greed cards', () => {
     const badge = () => document.querySelector('.daily-change-badge');
 
     it('the SPY move names its session like What moved: "Fri" on a weekend, not "today"', async () => {
-        mockRoutes({ '/api/spy': ok(withChart('2026-10-02')), '/api/spy-daily-move': ok({ value: '0.74%' }) });
+        mockRoutes({ '/api/spy': ok(withChart('2026-10-02', 0.74)), '/api/spy-daily-move': ok({ value: '0.74%' }) });
         render(<Dashboard />);
         await waitFor(() => expect(badge()).not.toBeNull());
         expect(badge().textContent).toBe('▲ 0.74% Fri');
@@ -260,7 +261,7 @@ describe('honest labels on the SPY and Fear & Greed cards', () => {
     });
 
     it('during the session it still says "today"; with no market date it keeps "today"', async () => {
-        mockRoutes({ '/api/spy': ok(withChart(todayET())), '/api/spy-daily-move': ok({ value: '-0.31%' }) });
+        mockRoutes({ '/api/spy': ok(withChart(todayET(), -0.31)), '/api/spy-daily-move': ok({ value: '-0.31%' }) });
         const r = render(<Dashboard />);
         await waitFor(() => expect(badge()).not.toBeNull());
         expect(badge().textContent).toBe('▼ -0.31% today');

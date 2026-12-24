@@ -390,6 +390,83 @@ def test_run_end_to_end_with_injected_sources_alerts_only_on_change(tmp_path, mo
     assert len(sent) == 1 and "slow" in sent[0]
 
 
+def test_a_curve_more_than_one_session_old_is_missing_and_one_session_is_a_normal_night():
+    px = _synthetic_closes(); dates = [f"D{i:05d}" for i in range(len(px))]       # FAKE
+    cut = lambda k: (dates[-300:len(dates) - k], px[-300:len(px) - k])
+    legs = [l["name"] for l in rb.SPEC["machines"]["legs"] if l.get("id")]
+    build = lambda **behind: rb.build_snapshot(dates, px, {n: cut(behind.get(n.replace("-", "_"), 0)) for n in legs}, generated_at="x")
+    normal = build(**{legs[0]: 1})
+    assert "not_read" not in normal["dials"]["machines"] and "not read" not in normal["verdict"]["text"]
+    s = build(**{legs[0]: 2})
+    row = next(l for l in s["dials"]["machines"]["legs"] if l["name"] == legs[0])
+    assert row["missing"] and row["dd_pct"] is None and row["asOf"] == dates[-3]
+    assert s["dials"]["machines"]["not_read"] == [legs[0]]
+    assert f"Curves not read: {legs[0]}." in s["verdict"]["text"] and "All legs" not in s["verdict"]["text"]
+    s = rb.build_snapshot(dates, px, {n: cut(5) for n in legs}, generated_at="x")
+    assert s["dials"]["machines"]["colour"] == "grey" and s["dials"]["machines"]["reason"] == "curves not read"
+    assert "Machine curves not read." in s["verdict"]["text"]
+
+
+def test_old_curves_send_no_message_and_keep_the_last_machines_colour(tmp_path, monkeypatch):
+    monkeypatch.setattr(rb, "STATE_DIR", str(tmp_path))
+    px = _synthetic_closes(n=6000); dates = _sessions(len(px)); sent = []          # FAKE
+    legs = [l["name"] for l in rb.SPEC["machines"]["legs"] if l.get("id")]
+    go = lambda k: rb.run(publish=False, fetch_closes=lambda: (dates, px), log=lambda *_: None, now_et=AFTER_CLOSE,
+                          fetch_curves=lambda: {n: (dates[:len(dates) - k], px[:len(px) - k]) for n in legs}, notifier=lambda t: sent.append(t) or True)
+    go(0); st = rb.load_state(); st["last_snapshot"]["dials"]["machines"]["colour"] = st["last_snapshot"]["verdict"]["colour"] = "red"; rb.save_state(st)
+    s = go(4)
+    assert s["dials"]["machines"]["colour"] == "grey" and s["changesSinceLastRun"] == [] and sent == []
+    kept = rb.load_state()["last_snapshot"]
+    assert kept["dials"]["machines"]["colour"] == kept["verdict"]["colour"] == "red"
+    go(0)
+    assert len(sent) == 1 and "machines" in sent[0].lower()                        # told once, by a night that read them
+
+
+def _blind_night(tmp_path, monkeypatch, curves, **last):
+    """FAKE: a full first night, its saved colours set to `last`, then one night on `curves(names, dates, px)`; slow and rip read green."""
+    monkeypatch.setattr(rb, "STATE_DIR", str(tmp_path)); build = rb.build_snapshot
+    def calm(*a, **k):
+        s = build(*a, **k); s["dials"]["slow"]["colour"] = s["dials"]["rip"]["colour"] = "green"
+        return {**s, "verdict": rb.verdict(s["dials"])}
+    monkeypatch.setattr(rb, "build_snapshot", calm)
+    px = _synthetic_closes(n=6000); dates = _sessions(len(px)); sent = []
+    go = lambda c: rb.run(publish=False, fetch_closes=lambda: (dates, px), log=lambda *_: None, now_et=AFTER_CLOSE,
+                          fetch_curves=lambda: c, notifier=lambda t: sent.append(t) or True)
+    names = [l["name"] for l in rb.SPEC["machines"]["legs"] if l.get("id")]
+    go({n: (dates, px) for n in names}); st = rb.load_state()
+    for k, c in last.items(): (st["last_snapshot"]["verdict"] if k == "verdict" else st["last_snapshot"]["dials"][k])["colour"] = c
+    rb.save_state(st)
+    return go(curves(names, dates, px)), sent, rb.load_state()["last_snapshot"]
+
+
+OLD = lambda names, dates, px: {n: (dates[:-4], px[:-4]) for n in names}
+
+
+@pytest.mark.parametrize("was", ["amber", "red"])
+@pytest.mark.parametrize("curves", [OLD, lambda *_: {}], ids=["old", "missing"])
+def test_an_alarm_whose_curves_went_unread_sends_no_message_and_is_kept(tmp_path, monkeypatch, curves, was):
+    s, sent, kept = _blind_night(tmp_path, monkeypatch, curves, machines=was, verdict="red")
+    assert s["dials"]["machines"]["colour"] == "grey" and sent == [] and s["changesSinceLastRun"] == []
+    assert (kept["dials"]["machines"]["colour"], kept["verdict"]["colour"]) == (was, "red")
+
+
+def test_another_dial_changing_on_a_blind_night_carries_no_all_clear(tmp_path, monkeypatch):
+    s, sent, kept = _blind_night(tmp_path, monkeypatch, OLD, machines="red", verdict="red", age="FAKE")
+    assert [c["dial"] for c in s["changesSinceLastRun"]] == ["age"]
+    assert len(sent) == 1 and "• age" in sent[0] and "• verdict" not in sent[0] and "• machines" not in sent[0]
+    assert kept["dials"]["machines"]["colour"] == kept["verdict"]["colour"] == "red"
+    assert kept["dials"]["age"]["colour"] == s["dials"]["age"]["colour"]
+
+
+def test_a_red_leg_that_was_read_still_rings_beside_an_old_one(tmp_path, monkeypatch):
+    def curves(names, dates, px):                                                 # one leg old, the rest down 99% today
+        return {n: (dates[:-4], px[:-4]) if n == names[0] else (dates, px[:-1] + [px[-1] * 0.01]) for n in names}
+    s, sent, kept = _blind_night(tmp_path, monkeypatch, curves, machines="green", verdict="green")
+    assert s["dials"]["machines"]["colour"] == s["verdict"]["colour"] == "red" and s["dials"]["machines"]["not_read"]
+    assert len(sent) == 1 and "• machines" in sent[0] and "• verdict" in sent[0]
+    assert kept["dials"]["machines"]["colour"] == kept["verdict"]["colour"] == "red"
+
+
 def test_a_failed_alert_is_sent_again_next_run(tmp_path, monkeypatch):
     monkeypatch.setattr(rb, "STATE_DIR", str(tmp_path))
     px = _synthetic_closes(n=6000)

@@ -71,8 +71,9 @@ function closeItem(name, payload, graceH, now) {
 export const rubberBandItem = (payload, now = Date.now()) => closeItem('rubber-band', payload, RUBBER_BAND_GRACE_H, now);
 
 // Split: the night shift replays the close at 01:30 ET, scripts/split.py publishes at 04:00 ET and
-// again at 09:00 (17 h after a 16:00 close; 18 h also covers the morning after a 13:00 half day).
-export const SPLIT_GRACE_H = 18;
+// again at 09:00. Only the 09:00 run has the new close (24 Dec 2026): 17 h after a 16:00 close, 20 h after a 13:00
+// half day. 20.5 h covers both and still says Old at 12:30, before the 12:50 trade on a half day.
+export const SPLIT_GRACE_H = 20.5;
 /** Main / Shartino split: payload = the /api/split JSON (producer: scripts/split.py). */
 export const splitItem = (payload, now = Date.now()) => closeItem('split', payload, SPLIT_GRACE_H, now);
 /** True when the split is not the newest close's any more (the tile says so). */

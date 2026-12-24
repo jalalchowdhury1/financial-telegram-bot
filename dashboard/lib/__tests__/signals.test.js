@@ -147,7 +147,7 @@ describe('resolveSignals', () => {
     // Mon 12 Oct 2026 14:00 ET: in session, latest completed session = Fri 9 Oct.
     const NOW = Date.parse('2026-10-12T18:00:00Z');
     const nasdaq = jest.fn(async (t) => (t === 'TMF' ? TMF : wavy('2026-10-09')));
-    const quotes = (skip) => Object.fromEntries(TICKERS.filter((t) => t !== skip).map((t) => [t, { price: 100, open: 99, asOf: '2026-10-12' }]));
+    const quotes = (skip) => Object.fromEntries(TICKERS.filter((t) => t !== skip).map((t) => [t, { price: t === 'TMF' ? TMF.at(-1).price : 100, open: 99, asOf: '2026-10-12' }]));
 
     test('Nasdaq closes + one CNBC call for today → live, intraday', async () => {
         const cnbc = jest.fn(async () => quotes());
@@ -246,5 +246,45 @@ describe('frTriggers (the v2 card) match the decision tree', () => {
     });
     test('every RSI input but VIXY_50 has a trigger', () => {
         expect(Object.keys({ ...FR_OVER, ...FR_UNDER }).sort()).toEqual(tickers.filter(Boolean).sort());
+    });
+});
+
+describe('24 Dec 2026: a missing session or a share split never makes a live signal (FAKE prices)', () => {
+    const NOW = Date.parse('2026-10-13T22:00:00Z');   // Tue after the close
+    const full = async () => wavy('2026-10-13');
+    const hole = async () => wavy('2026-10-13').filter((b) => b.date !== '2026-10-12');
+    const empty = async () => wavy('2026-10-13').map((b) => (b.date === '2026-10-12' ? { ...b, price: NaN } : b));
+    const run = (o) => resolveSignals({ now: NOW, cnbc: async () => null, yahoo: jest.fn(async () => { throw new Error('down'); }), ...o });
+
+    test('a list with a hole is passed over for a whole one', async () => {
+        for (const nasdaq of [hole, empty]) {
+            const r = await run({ nasdaq, cnbcBars: full });
+            expect(r.FrontRunner).toMatchObject({ live: true, stale: false, source: 'Computed from CNBC prices (2026-10-13 close)' });
+        }
+    });
+    test('a hole 14 sessions back counts too', async () => {
+        const nasdaq = async () => wavy('2026-10-13').filter((b) => b.date !== '2026-09-23');
+        expect((await run({ nasdaq, cnbcBars: full })).FrontRunner.source).toBe('Computed from CNBC prices (2026-10-13 close)');
+    });
+    test('a whole list a day older beats a newer one with a hole, and reads stale', async () => {
+        const r = await run({ nasdaq: hole, cnbcBars: async () => wavy('2026-10-12') });
+        expect(r.FrontRunner).toMatchObject({ live: false, stale: true, asOf: '2026-10-12' });
+        expect(r.FrontRunner.source).toMatch(/^Computed from CNBC prices \(2026-10-12 close\)/);
+    });
+    test('every list has the hole → stale, and the source names it', async () => {
+        const r = await run({ nasdaq: hole, cnbcBars: hole });
+        expect(r.NotSoBoring).toMatchObject({ live: false, stale: true, asOf: '2026-10-13' });
+        expect(r.NotSoBoring.source).toMatch(/a session is missing for TMF/);
+    });
+    test('today\'s quote after a 1:10 reverse split or a 2:1 split → no signal; a real 1.5x day still counts', async () => {
+        const go = (x) => run({ now: Date.parse('2026-10-14T18:00:00Z'), nasdaq: full, cnbcBars: full,
+            cnbc: async (ts) => Object.fromEntries(ts.map((t) => [t, { price: wavy('2026-10-13').at(-1).price * (t === 'TMF' ? x : 1), asOf: '2026-10-14' }])) });
+        for (const x of [10, 0.5]) {
+            const r = await go(x);
+            expect(r.NotSoBoring).toBeNull();
+            expect(r.FrontRunner.live).toBe(true);
+            expect(r.messages.join()).toMatch(/TMF price jump on 2026-10-14 looks like a share split/);
+        }
+        expect((await go(1.5)).NotSoBoring.live).toBe(true);
     });
 });

@@ -30,14 +30,15 @@ export function exDividendSession(now = new Date()) {
 /**
  * The day move every screen shows beside SPY's price. The sheet's number comes from Google, which folds a dividend
  * into the move on the 4 ex-dividend days a year (18 Dec 2026: sheet +1.48%, SPY's own closes +1.15%, index +1.46%).
- * ONLY around such a day (exDividendSession), when the sheet is 0.2 to 0.5 point above a live, healthy SPY card, the
- * card's own price move wins, so the move matches the price next to it. Every other day, and whenever the card is a
- * saved copy or a stale one, the move passes through untouched (red team 19 Dec: the gap alone also fires on a
- * card a few minutes behind a rally, and on yesterday's saved card).
+ * Around such a day (exDividendSession), when the sheet is 0.2 to 0.5 point above a live, healthy SPY card, the
+ * card's own price move wins, so the move matches the price next to it. On any day the card also wins past half a point
+ * either way: the sheet's cell has no date, so a frozen one would print yesterday's move (24 Dec 2026).
+ * Otherwise, and whenever the card is a saved copy or a stale one, the move passes through untouched (red team 19 Dec: a
+ * small gap alone also fires on a card a few minutes behind a rally, and on yesterday's saved card).
  */
 export function priceMove(spy, move, { saved = false, now = new Date() } = {}) {
     const m = parseFloat(move?.value), p = spy?.dailyChange?.pct, gap = Math.round((m - p) * 100);
-    if (!spy || spy.error || saved || staleOf(spy) || staleOf(move) || !fin(p) || !Number.isFinite(m) || gap < 20 || gap > 50 || !exDividendSession(now)) return move;
+    if (!spy || spy.error || saved || staleOf(spy) || staleOf(move) || !fin(p) || !Number.isFinite(m) || (Math.abs(gap) <= 50 && (gap < 20 || !exDividendSession(now)))) return move;
     const v = Math.abs(p) < 0.005 ? 0 : p;
     return { ...move, value: `${v.toFixed(2)}%`, source: 'SPY price' };
 }

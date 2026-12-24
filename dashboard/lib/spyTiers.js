@@ -176,6 +176,13 @@ function spotOnce(ctx) {
     return ctx.spotP;
 }
 
+/** The close of the session just before `day`; throws when the source lacks it (its move would span two days; 24 Dec 2026). */
+const closeBefore = (history, day) => {
+    const b = history.findLast((x) => x.date < day);
+    if (b?.date !== sessionBefore(day)) throw new Error(`no close for ${sessionBefore(day)}, the session before ${day}`);
+    return b.price;
+};
+
 /**
  * Bars -> payload. With a plausible live spot: bars + spot. Without one, the bars'
  * own last close is live ONLY if dated the latest session; otherwise the build is
@@ -192,7 +199,7 @@ async function fromBars(label, history, ctx, extra = {}) {
         return { payload: buildSpy(history, spot.current, spot.prevClose, `${label} + ${spot.label} (fallback)`, { ...extra, asOf3y: ctx.expected }) };
     }
     if (spot) ctx.messages.push(reach ? `${spot.label} spot ${spot.current} implausible vs ${label} close ${last.price}; ignored` : `${label} newest bar ${last.date} is more than one session behind the ${spot.label} spot; not joined`);
-    const prev = history[n - 2]?.price ?? last.price;
+    const prev = closeBefore(history, last.date);
     if (last.date >= ctx.expected) return { payload: buildSpy(history, last.price, prev, `${label} (fallback)`, extra) };
     ctx.messages.push(`${label} newest bar ${last.date} is not the latest session ${ctx.expected}`);
     return {
@@ -225,12 +232,11 @@ async function long3y(current, history, ctx, asOf) {
     return null;
 }
 
-/** Yahoo prevClose from bars: chartPreviousClose is the close BEFORE THE RANGE (5 years ago on range=5y). */
+/** Yahoo prevClose from bars: chartPreviousClose is the close BEFORE THE RANGE (5 years ago on range=5y). Yahoo also leaves
+ *  a session out at times (15 and 22 Dec 2026): then it throws, never a two-day move. */
 function yahooPrev(y) {
-    const h = y.history, n = h.length;
-    const mt = y.meta?.regularMarketTime;
-    const quoteDay = mt ? etParts(mt * 1000).date : h[n - 1].date;
-    return quoteDay === h[n - 1].date ? (h[n - 2]?.price ?? h[n - 1].price) : h[n - 1].price;
+    const h = y.history, mt = y.meta?.regularMarketTime;
+    return closeBefore(h, mt ? etParts(mt * 1000).date : h[h.length - 1].date);
 }
 
 /**
@@ -315,7 +321,7 @@ export async function fallbackMove(messages, faults = new Set(), { env = process
             const p = await gate('polygon', faults, () => polygonDaily('SPY', env.POLYGON_KEY, { years: 1, revalidate: 600 }));
             const last = p.history[p.history.length - 1];
             if (last.date < expected) throw new Error(`newest bar ${last.date} is not the latest session ${expected}; skipped`);
-            return { value: fmtPct(dailyChange(p.current, p.prevClose).pct), source: 'Polygon (fallback)', asOf: last.date };
+            return { value: fmtPct(dailyChange(p.current, closeBefore(p.history, last.date)).pct), source: 'Polygon (fallback)', asOf: last.date };
         } catch (e) { messages.push(`Polygon failed: ${e.message}`); }
     }
     try {

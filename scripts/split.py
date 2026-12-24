@@ -3,8 +3,8 @@
 
 No broker or Composer call. It starts from the two totals Jalal last read off Composer
 (the anchor, kept only on this Mac in ~/.config/split-anchor.json) and rolls each one
-forward on Composer's own curve of that algo (the copy own-watch saves each morning), carried on by a replay on the
-night shift's engine (refresh()) for the days Composer has not served yet. Only percentages leave the
+forward on Composer's own curve of that algo (the copy own-watch saves each morning). A replay on the night
+shift's engine (refresh()) checks it and is never published for a close Composer has not served. Only percentages leave the
 Mac: {asOf, main, target, band, anchored, history of main %} goes to a secret gist that /api/split relays.
 
   split.py run                       publish today's split
@@ -94,8 +94,9 @@ def seat_name(cfg, k): return "Main" if k == "main" else cfg[k].get("name", "Opp
 
 def seat_curves(cfg):
     """{seat: curve} on Composer's own curve (own-watch's copy, found by the tree's id = the seat's sid) for every day it has
-    served, carried on by the engine's moves for the days since (own-watch's splice), + flags: a seat whose engine day moved
-    more than GAP points off Composer's since the anchor, or with no Composer curve to check it on. 23 Dec 2026: a payout the
+    served + flags: a seat with no Composer curve, or one the engine is more than one close ahead of (24 Dec 2026: own-watch's
+    copy could stand still for days with no flag). A newer engine-only close is not used: the 04:00 run published last
+    night's close unchecked until 09:00. The engine carries on only up to an anchor day newer than the copy. 23 Dec 2026: a payout the
     price pack lacked cost Opposite 3 4.2 points on 21 Dec on the engine, and the tile read 0.8 point too much Main."""
     try: own = json.load(open(OWN))
     except FileNotFoundError: own = {"T": {}, "C": {}}
@@ -111,7 +112,8 @@ def seat_curves(cfg):
         off = [d for p, d in zip(both, both[1:]) if d > a and abs(100 * (eng[d] / eng[p] - comp[d] / comp[p])) > GAP]
         if off: print(f"note · {seat_name(cfg, k)} engine ≠ Composer on {DAY0 + datetime.timedelta(off[-1])}: Composer's curve is the one used")   # the number is right, so no flag: a flag would hold the top-up until a re-anchor
         L = max(comp)
-        out[k] = {**comp, **{d: comp[L] * v / eng[L] for d, v in eng.items() if d > L}} if L in eng else comp
+        if sum(d > max(L, a) for d in eng) > 1: flags.append(f"{seat_name(cfg, k)}: Composer's curve ends {DAY0 + datetime.timedelta(L)}")   # one close is normal: 04:00 reads yesterday's 06:25 copy
+        out[k] = {**comp, **{d: comp[L] * v / eng[L] for d, v in eng.items() if L < d <= a}} if L in eng else comp
     return out, flags
 
 

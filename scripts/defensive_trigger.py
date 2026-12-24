@@ -54,7 +54,7 @@ REENTRY_CLOSES = 10
 REENTRY_EDGE_PCT = 0.2                               # slow dial's excess must be above this on every green close
 STALE_BUSINESS_DAYS = 4                              # no new close for this long = the trigger is blind, say so
 STEPS_EVERY_N_REMINDERS = 6                          # repeat the full steps every ~6 hours of nagging
-MACHINES_HOLD_MAX = 2                                # a missing-leg hold lasts this many closes, then they count again
+MACHINES_HOLD_MAX = 2                                # a missing-leg hold lasts this many closes, then a red on the legs left counts again (never a reset, never a green close)
 TAP_AFTER_STAND_DOWN_DAYS = 3                        # a Done tap this long after a stand-down is stale, not a move
 ACK_RE = re.compile(r"^\s*(done|✅|defensive done|re-?entered|back in|cash is in|cash is back)\b", re.I)
 MODES = ("INVESTED", "PENDING_DEFENSIVE", "DEFENSIVE", "PENDING_REENTRY")
@@ -314,10 +314,13 @@ def evaluate(snap, st, send=send_telegram, now=None, log=print, ctx=None):
                 log(f"  machines unknown (Composer curves missing) — streak held at {st['streak'][k]}")
                 continue
             log(f"  machines curves missing {st['machines_held']} closes in a row — counting what is left")
+            if col[k] != "red":                  # what is left is not the whole machine: a red adds, nothing else resets
+                continue
         st["streak"][k] = st["streak"][k] + 1 if col[k] == "red" else 0
     edge = snap["dials"]["slow"].get("excess_pct")
     green_ok = snap["verdict"]["colour"] == "green" and edge is not None and edge > REENTRY_EDGE_PCT
-    st["green_streak"] = st["green_streak"] + 1 if green_ok else 0
+    if not (green_ok and blind):                 # green with curves not read is no green close: hold
+        st["green_streak"] = st["green_streak"] + 1 if green_ok else 0
     st["last_asof"] = asof
     reasons = fire_reasons(st, snap)
     fire = bool(reasons)
@@ -340,7 +343,7 @@ def evaluate(snap, st, send=send_telegram, now=None, log=print, ctx=None):
         go("PENDING_DEFENSIVE", msg_fire(snap, reasons, c), reasons[0][:90], steps_defensive(snap, c))
     elif m == "PENDING_DEFENSIVE" and not fire:
         go("INVESTED", msg_stand_down(snap), "alarm cleared before action")
-    elif m == "DEFENSIVE" and st["green_streak"] >= REENTRY_CLOSES:
+    elif m == "DEFENSIVE" and st["green_streak"] >= REENTRY_CLOSES and not blind:
         c = ctx_for("PENDING_REENTRY")
         go("PENDING_REENTRY", msg_reenter(snap, edge, c), f"{REENTRY_CLOSES} green closes, edge {edge:+.2f}%", steps_reentry(snap, c))
     elif m == "PENDING_REENTRY" and not green_ok:

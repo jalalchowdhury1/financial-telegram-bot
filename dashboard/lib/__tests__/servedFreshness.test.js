@@ -313,22 +313,26 @@ describe('a flagged answer carries its own reason up (5 Nov 2026)', () => {
     });
 });
 
-test('split: its input is the newest close that is already due (18 h), not the newest close', () => {
+test('split: its input is the newest close that is already due (20.5 h), not the newest close', () => {
     const fri = { asOf: '2026-10-02', main: 71.1 };
-    expect(splitItem(fri, t('2026-10-03T08:00:00Z'))).toMatchObject({ name: 'split', graceH: 18, inputAgeH: 36, servedAgeH: 12 }); // due: Thursday's
-    expect(splitItem(fri, t('2026-10-03T15:00:00Z'))).toMatchObject({ inputAgeH: 19, servedAgeH: 19 });                              // due: Friday's
+    expect(splitItem(fri, t('2026-10-03T08:00:00Z'))).toMatchObject({ name: 'split', graceH: 20.5, inputAgeH: 36, servedAgeH: 12 }); // due: Thursday's
+    expect(splitItem(fri, t('2026-10-03T17:00:00Z'))).toMatchObject({ inputAgeH: 21, servedAgeH: 21 });                              // due: Friday's
     expect(splitItem(null, t('2026-10-03T08:00:00Z')).servedAgeH).toBeNull();
 });
 
-test('splitStale: fine until the next close is 18 h old, then old at every hour (evenings and nights too)', () => {
+test('splitStale: fine until the next close is 20.5 h old, then old at every hour (evenings and nights too)', () => {
     const fri = { asOf: '2026-10-02', main: 71.1 };
     expect(splitStale(fri, t('2026-10-03T08:00:00Z'))).toBe(false);
     expect(splitStale(fri, t('2026-10-05T19:00:00Z'))).toBe(false);  // Monday 3 pm ET: Friday is still the newest close
     expect(splitStale(fri, t('2026-10-06T13:00:00Z'))).toBe(false);  // Tuesday 9 am ET: Monday's close is 17 h old
-    expect(splitStale(fri, t('2026-10-06T15:00:00Z'))).toBe(true);   // Tuesday 11 am ET: Monday's close never arrived
+    expect(splitStale(fri, t('2026-10-06T16:40:00Z'))).toBe(true);   // Tuesday 12:40 pm ET: Monday's close never arrived
     expect(splitStale(fri, t('2026-10-07T00:00:00Z'))).toBe(true);   // Tuesday 8 pm ET: a new close does not reset it
     expect(splitStale(fri, t('2026-10-07T07:00:00Z'))).toBe(true);   // Wednesday 3 am ET
     expect(splitStale({ asOf: '2026-11-09', main: 71.1 }, t('2026-11-12T01:00:00Z'))).toBe(true); // the reviewer's case: 2 days behind, 8 pm
     expect(splitStale(null, t('2026-10-03T08:00:00Z'))).toBe(true);  // nothing served is old at any hour
     expect(splitStale({ asOf: '2026-11-27', main: 71.1 }, t('2026-11-28T09:30:00Z'))).toBe(false); // morning after the 1 pm half day
+    const eve = { asOf: '2026-12-23', main: 71.1 };                  // 24 Dec closes at 1 pm; only the 25 Dec 09:00 run has that close
+    for (const at of ['12:10', '13:00', '14:05']) expect(splitStale(eve, t(`2026-12-25T${at}:00Z`))).toBe(false); // 7:10, 8:00, 9:05 am ET
+    expect(splitStale(eve, t('2026-12-25T16:00:00Z'))).toBe(true);   // 11 am ET: the 09:00 run never came
+    expect(splitStale({ asOf: '2026-12-22', main: 71.1 }, t('2026-12-24T17:40:00Z'))).toBe(true); // half day, 12:40 pm ET: Old before the 12:50 trade
 });

@@ -377,11 +377,13 @@ def verdict(dials):
     elif rip["colour"] == "amber":
         bits.append(f"Rips have kept running ({rip['hot_days']} of the last {rip['window']} days, alarm at {rip['red_after']}) — watch.")
     if mach["colour"] == "grey":
-        bits.append("No machine curves this run.")
-    elif mach["colour"] == "green":
-        bits.append("All legs inside their lines.")
-    else:
+        bits.append("Machine curves not read.")
+    elif mach["colour"] != "green":
         bits.append("; ".join(mach["reasons"]) + ".")
+    elif not mach.get("not_read"):
+        bits.append("All legs inside their lines.")
+    if mach.get("not_read") and mach["colour"] != "grey":
+        bits.append(f"Curves not read: {', '.join(mach['not_read'])}.")
     return {"colour": worst, "text": " ".join(bits)}
 
 
@@ -464,6 +466,10 @@ def build_snapshot(dates, px, curves, spec=SPEC, generated_at=None):
             "window": spec["rip"]["hot_window"], "red_after": spec["rip"]["hot_of"],
         }
 
+    # A curve that ends more than one session before the closes is as good as missing (24 Dec 2026: a leg frozen on a
+    # good day read "inside its line" for ever). One session behind is a normal night: Composer serves the last close late.
+    old = {k: c[0][-1] for k, c in curves.items() if c and c[0] and n > 1 and c[0][-1] < dates[-2]}
+    curves = {k: c for k, c in curves.items() if k not in old}
     legs = []
     for leg in spec["machines"]["legs"]:
         c = curves.get(leg["name"])
@@ -471,7 +477,7 @@ def build_snapshot(dates, px, curves, spec=SPEC, generated_at=None):
         if c and len(c[1]) >= 2:
             row.update(leg_health(c[0], c[1], window=spec["machines"]["fast_window_days"]))
         else:
-            row.update({"dd_pct": None, "months_underwater": None, "asOf": None, "missing": True,
+            row.update({"dd_pct": None, "months_underwater": None, "asOf": old.get(leg["name"]), "missing": True,
                         "unconfigured": not leg.get("id")})
         legs.append(row)
     a_name, b_name = spec["machines"]["lag_pair"]
@@ -480,12 +486,15 @@ def build_snapshot(dates, px, curves, spec=SPEC, generated_at=None):
         lag = lag_months(curves[a_name][0], curves[a_name][1], curves[b_name][0], curves[b_name][1])
     if all(l.get("missing") for l in legs):
         machines = dict(grey, legs=legs, lag_months=None, lag_pair=spec["machines"]["lag_pair"],
-                        reasons=["no machine curves this run"])
+                        reason="curves not read", reasons=["curves not read"])
     else:
         cm = colour_machines(legs, lag, spec)
         machines = {"colour": cm["colour"], "reasons": cm["reasons"], "hedge_check": cm["hedge_check"],
                     "legs": legs, "lag_months": lag, "lag_pair": spec["machines"]["lag_pair"],
                     "lag_is_info_only": True}
+    not_read = [l["name"] for l in legs if l.get("missing") and not l["unconfigured"]]
+    if not_read:
+        machines["not_read"] = not_read
 
     dials = {"slow": slow, "fast": fast, "age": age, "rip": rip, "machines": machines}
     hist = []
@@ -750,6 +759,11 @@ def run(out_path=None, publish=True, alert=True, fetch_closes=None,
     state = load_state()
     prev = state.get("last_snapshot")
     changes = colour_changes(prev, snap)
+    legs, was = snap["dials"]["machines"]["legs"], ((prev or {}).get("dials", {}).get("machines") or {}).get("colour")
+    blind = any(l.get("missing") and (l["asOf"] or (_RANK.get(was, 0) and not l["unconfigured"])) for l in legs)
+    # Curves not read are no all-clear: machines or verdict going calmer (or grey) is not sent and keeps its last colour. Worse is real.
+    held = [c for c in changes if blind and c["dial"] in ("machines", "verdict") and _RANK.get(c["to"], 0) <= _RANK.get(c["from"], 0)]
+    changes = [c for c in changes if c not in held]
     snap["changesSinceLastRun"] = changes
     out_path = out_path or _state_path("rubber-band.json")
     with open(out_path, "w") as f:
@@ -766,6 +780,8 @@ def run(out_path=None, publish=True, alert=True, fetch_closes=None,
     if ok:  # a lost alert keeps the old colours, so the next run finds the change and sends it again
         state["last_snapshot"] = {"asOf": snap["asOf"], "dials": {k: {"colour": v["colour"]} for k, v in snap["dials"].items()},
                                   "verdict": {"colour": snap["verdict"]["colour"]}}
+        last = state["last_snapshot"]
+        for c in held: (last["verdict"] if c["dial"] == "verdict" else last["dials"]["machines"])["colour"] = c["from"]
     state["last_run"] = snap["generatedAt"]
     save_state(state)
     return snap

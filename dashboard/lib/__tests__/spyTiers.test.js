@@ -450,3 +450,24 @@ describe('Nasdaq is not alone under SPY long history (18 Dec 2026: Vercel timed 
         expect((list.match(/^\s*\['/gm) || []).length).toBeGreaterThanOrEqual(2);
     });
 });
+
+describe('24 Dec 2026: a source that lacks the session before never gives a two-day move (FAKE prices)', () => {
+    const full = bars(1000, '2026-10-09', { base: 100 }), hole = full.filter((b) => b.date !== '2026-10-08');
+    const y = (history) => ({ history, current: history.at(-1).price, meta: { regularMarketTime: Date.parse('2026-10-09T18:00:00Z') / 1000 } });
+    test('the SPY card skips the holed list for the next one', async () => {
+        src.polygonDaily.mockResolvedValue(poly(hole)); src.nasdaqHistory.mockResolvedValue(full);
+        const m = [], r = await fallbackSpy(m, F(), { env: { POLYGON_KEY: 'p' }, now: OPEN });
+        expect(r._meta.source).toMatch(/^Nasdaq/);
+        expect(r.dailyChange.value).toBeCloseTo(0.5, 6);
+        expect(m.join()).toMatch(/no close for 2026-10-08/);
+    });
+    test('the day move: Polygon and Yahoo with the hole are skipped, whole ones serve', async () => {
+        src.polygonDaily.mockResolvedValue(poly(hole)); src.yahooChart.mockResolvedValue(y(full));
+        const want = ((full.at(-1).price / full.at(-2).price - 1) * 100).toFixed(2);
+        expect((await fallbackMove([], F(), { env: { POLYGON_KEY: 'p' }, now: OPEN })).value).toContain(want);
+        src.yahooChart.mockResolvedValue(y(hole));
+        await expect(fallbackMove([], F(), { env: {}, now: OPEN })).rejects.toThrow(/no close for 2026-10-08/);
+        src.yahooChart.mockResolvedValue(y(hole.slice(0, -1)));   // the quote is today's, yesterday's bar is the one missing
+        await expect(fallbackMove([], F(), { env: {}, now: OPEN })).rejects.toThrow(/no close for 2026-10-08/);
+    });
+});

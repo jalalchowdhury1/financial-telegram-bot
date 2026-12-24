@@ -936,6 +936,7 @@ function Signals({ sheets, spy, loading, old, onState, onToday }) {
     const splitM = split ? Math.round(split.main) : 0, splitOff = split ? splitM - split.target : 0; // the number he reads decides
     const splitOut = !!split && Math.abs(splitOff) >= split.band;
     // Out of band: how much of the heavy side to move to be back on target (a share, never dollars).
+    const splitFlag = split && typeof split.flag === 'string' ? split.flag.slice(0, 120) : null; // split.py could not confirm it: the tile says so in the move's place
     const splitMove = !splitOut ? null : splitOff > 0
         ? `Move ${Math.round(((split.main - split.target) / split.main) * 100)}% of Main → ${split.other || 'Opposite 3'}`
         : `Move ${Math.round(((split.target - split.main) / (100 - split.main)) * 100)}% of ${split.other || 'Opposite 3'} → Main`;
@@ -979,17 +980,17 @@ function Signals({ sheets, spy, loading, old, onState, onToday }) {
                 : aaiiRead ? { jump: 'Indicators', fire: null, share: aaii / AAII_LINE, gap: `AAII ${aaii.toFixed(1)} → ${AAII_LINE}` } : null,
             vixRead ? { jump: 'Indicators', fire: vixCur >= vix3m && 'VIX over 3M', share: vixCur / vix3m, gap: `VIX/3M ${(vixCur / vix3m).toFixed(2)} → 1` } : null,
             // His own money split is no market signal: it speaks only when read and current, and never blocks "Nothing firing".
-            ...(split && !splitOld ? [{ jump: 'Indicators', warn: true, fire: splitOut && `Split ${splitM} / ${100 - splitM}`,
+            ...(split && !splitOld && !splitFlag ? [{ jump: 'Indicators', warn: true, fire: splitOut && `Split ${splitM} / ${100 - splitM}`,
                 share: Math.abs(splitOff) / split.band, gap: `Split ${splitM} → ${split.target + (splitOff < 0 ? -1 : 1) * split.band}` }] : []),
             // Centred speaks only when off centre; unread, unknown or old it stays off the line, like the split.
             ...(centredOff ? [{ jump: 'Indicators', warn: true, fire: `Off centre ${centred.off}`, share: 1, gap: '' }] : []),
         ]);
-    }, [loading, old, sheets, aaii, aaiiRead, bullUntil, vixCur, vix3m, vixRead, split, splitOld, centred, centredOff, onState]); // eslint-disable-line react-hooks/exhaustive-deps
+    }, [loading, old, sheets, aaii, aaiiRead, bullUntil, vixCur, vix3m, vixRead, split, splitOld, splitFlag, centred, centredOff, onState]); // eslint-disable-line react-hooks/exhaustive-deps
     useEffect(() => () => onState(null), [onState]); // a crashed or gone card leaves the top line unread, not stuck
     // The Today card reads the same states (undefined = loading, null = unread), so it never disagrees with the tiles.
     useEffect(() => {
         onToday({
-            split: split === undefined ? undefined : split && !splitOld ? { main: splitM, other: split.other || 'Opposite 3', target: split.target, band: split.band, asOf: split.asOf, out: splitOut, totalsOld: anchorDays > 31, history: split.history, logFrom: split.logFrom } : null,
+            split: split === undefined ? undefined : split && !splitOld ? { main: splitM, other: split.other || 'Opposite 3', target: split.target, band: split.band, asOf: split.asOf, out: splitOut, totalsOld: anchorDays > 31, history: split.history, logFrom: split.logFrom, flag: splitFlag } : null,
             centred: centred === undefined ? undefined : centred && !centredOld && centred.state !== 'unknown' ? { off: centredOff ? centred.off : 0 } : null,
         });
     }, [loading, old, sheets, split, splitOld, centred, centredOld, onToday]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -1010,6 +1011,7 @@ function Signals({ sheets, spy, loading, old, onState, onToday }) {
             sub: !split ? null
                 : splitOld ? <span className="tone-caution">Old · {shortDate(split.asOf)}</span>
                 : anchorDays > 31 ? <span className="tone-caution">Totals {anchorDays}d old · re-check</span>
+                : splitFlag ? <span className="tone-caution" title={splitFlag}>Not confirmed</span>
                 : splitMove ? <span className="tone-caution">{splitMove}</span>
                 : <span className="v2-muted">Target {split.target} / {100 - split.target} · {shortDate(split.asOf)}</span>,
             viz: split ? <SplitMeter main={split.main} target={split.target} band={split.band} /> : null,

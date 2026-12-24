@@ -26,6 +26,7 @@ import { splitCsvLine } from './horsemen';
 import { loadLastGood, loadLastGoodKV } from './store';
 import { defaultKv } from './kv';
 import { etParts, sessionOf } from './marketClock';
+import { sessionBefore } from './spyTiers';
 
 export const HIST = 260;
 const DAY_MS = 864e5;
@@ -110,7 +111,7 @@ export function parsePmmsCsv(csv) {
  * CNBC quote (today's price) + CNBC daily bars (history, lags a session) → metric.
  * The quote point is appended/replaces its date so `current` IS the last history bar
  * (marketWindow reads the change from the last two bars). The change is ALWAYS taken
- * from the prior bar — CNBC's own .DXY `change` field reads 0.00 all day.
+ * from the prior bar — CNBC's own .DXY `change` field reads 0.00 all day — unless that bar is missing.
  */
 export function cnbcMetricFrom(quote, bars, { freshDays = FRESH_DAYS.cnbc, now = Date.now() } = {}) {
     let asc = Array.isArray(bars) ? bars.filter((b) => b?.date && finite(b.price)) : [];
@@ -119,6 +120,16 @@ export function cnbcMetricFrom(quote, bars, { freshDays = FRESH_DAYS.cnbc, now =
         // settleDate 2026-10-23): that price IS Friday's bar, not a flat Saturday.
         const date = quote.settleDate && quote.change === 0 && !sessionOf(quote.asOf) ? quote.settleDate : quote.asOf;
         asc = ascUnique([...asc, { date, price: quote.price }]);
+        // The bar before the quote's day is missing (a two-day move would print as one day's): the quote's own change
+        // gives that close; with none, no change at all (24 Dec 2026).
+        const before = sessionBefore(date);
+        if (asc.length > 1 && asc[asc.length - 1].date === date && asc[asc.length - 2].date < before) {
+            if (!quote.change) {
+                const m = seriesMetric(asc.slice(-1), { freshDays, now });
+                return m && { ...m, dailyChange: { value: null, pct: null } };
+            }
+            asc.splice(-1, 0, { date: before, price: quote.price - quote.change });
+        }
     }
     return seriesMetric(asc, { freshDays, now });
 }

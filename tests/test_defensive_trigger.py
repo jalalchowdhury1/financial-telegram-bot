@@ -98,6 +98,50 @@ def test_a_leg_that_stays_missing_holds_only_two_closes_then_red_counts_again():
     assert st["streak"]["machines"] == 5 and st["mode"] == "PENDING_DEFENSIVE"   # then the red legs left count
 
 
+def unread(x, machines="green"):
+    """FAKE close with one Composer leg not read: the legs left show `machines`."""
+    s = snap(x, machines=machines)
+    s["dials"]["machines"]["legs"] = [{"name": "C3", "missing": True}, {"name": "m1", "dd_pct": -1}]
+    return s
+
+
+def test_curves_not_read_never_reset_the_red_count_or_stand_the_alarm_down():
+    d = closes(n=11)
+    st, sent = run([snap(x, machines="red") for x in d[:4]])
+    st, sent = run([unread(x) for x in d[4:8]], st, sent)                 # 4 closes: past the 2-close hold
+    assert st["streak"]["machines"] == 4 and sent == []
+    st, sent = run([snap(d[8], machines="red")], st, sent)
+    assert st["mode"] == "PENDING_DEFENSIVE" and len(sent) == 1
+    st, sent = run([unread(d[9]), snap(d[10], machines="grey")], st, sent)
+    assert st["mode"] == "PENDING_DEFENSIVE" and len(sent) == 1           # no stand-down on curves nobody read
+    st, sent = run([unread(x) for x in closes("2026-09-30", 4)], st, sent)
+    assert st["mode"] == "PENDING_DEFENSIVE" and len(sent) == 1
+    st, sent = run([snap(closes("2026-10-06")[0])], st, sent)
+    assert st["mode"] == "INVESTED" and len(sent) == 2                    # a real green reading does
+
+
+def test_curves_not_read_never_count_as_a_green_close_or_say_re_enter():
+    st, sent = run([snap(closes()[0], slow="red")])
+    dt.ack(st, send=lambda t: True, now=T0, log=lambda *_: None)
+    d = closes("2026-09-16", 13)
+    st, sent = run([snap(x, edge=0.5) for x in d[:9]], st, [])
+    st, sent = run([unread(x) for x in d[9:12]], st, sent)
+    assert (st["mode"], st["green_streak"], sent) == ("DEFENSIVE", 9, [])
+    st, sent = run([snap(d[12], edge=0.5)], st, sent)
+    assert st["mode"] == "PENDING_REENTRY" and "re-enter" in sent[-1]
+
+
+def test_ten_green_closes_already_counted_do_not_say_re_enter_on_a_night_not_read():
+    st, sent = run([snap(closes()[0], slow="red")])
+    dt.ack(st, send=lambda t: True, now=T0, log=lambda *_: None)
+    st["green_streak"] = 10                                               # FAKE: the tenth was counted, its message is still to come
+    d = closes("2026-09-16", 2)
+    st, sent = run([unread(d[0])], st, [])
+    assert (st["mode"], st["green_streak"], sent) == ("DEFENSIVE", 10, [])
+    st, sent = run([snap(d[1], edge=0.5)], st, sent)
+    assert st["mode"] == "PENDING_REENTRY" and "re-enter" in sent[-1]
+
+
 def test_rip_red_fires_on_one_close():
     st, sent = run([snap(closes()[0], rip="red", hot_days=46)])
     assert st["mode"] == "PENDING_DEFENSIVE" and "Rips stopped fading" in sent[0]

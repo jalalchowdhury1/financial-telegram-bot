@@ -65,3 +65,13 @@ it('a missing year-ago print (UNRATE skipped Oct 2025) names the gap and keeps t
     const open = render(<RecessionCard fred={fred} loading={false} open />);
     expect(open.container.querySelectorAll('.rw-panel')[1].querySelector('.rw-word').textContent).toBe("Oct '25 missing");
 });
+
+it('machine curves not read: the card says so, never "Nothing to do" or "All clear"', async () => {
+    const machines = { ...RB.dials.machines, not_read: ['C3'] };
+    serve({ ...RB, defensive: { ...RB.defensive, mode: 'INVESTED' }, dials: { ...RB.dials, machines } });
+    render(<RubberBandCard open={false} />);
+    expect(await screen.findByText('Machine curves not read')).toBeInTheDocument();
+    expect(screen.queryByText('Nothing to do')).toBeNull();
+    expect(badge().textContent).toBe('Not all read');
+    expect(badge().className).not.toContain('badge-green');
+});

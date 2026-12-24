@@ -124,7 +124,7 @@ function verdictOf(data) {
     if (v === 'red') return { c: 'red', t: 'A tripwire is red', s: data.verdict.text };
     if (v === 'amber') return { c: 'amber', t: 'Stay invested', s: 'Keep an eye on it' };
     if (v === 'grey') return { c: 'grey', t: 'No reading today', s: '' };
-    return { c: 'green', t: 'Stay invested', s: 'Nothing to do' };
+    return { c: 'green', t: 'Stay invested', s: data.dials?.machines?.not_read ? 'Machine curves not read' : 'Nothing to do' };
 }
 
 /** Each machine's drop so far, as a share of the limit that would trip it. */
@@ -289,13 +289,14 @@ export function RubberBandCard({ open, onVerdict = null, refreshKey = null, bust
         });
     }, [refreshKey]); // `bust` changes together with each tick
 
-    const v = data?.verdict?.colour || 'grey';
+    const unread = data?.verdict?.colour === 'green' && !!data.dials?.machines?.not_read; // a machine curve not read is no all-clear
+    const v = unread ? 'grey' : data?.verdict?.colour || 'grey';
     const plan = data && data.defensive?.mode in MODE_BADGE ? verdictOf(data) : null; // a defensive plan outranks the colour, as the headline
     return (
         <div className="card rk">
             <div className="card-header">
                 {data?._meta?.stale && <span className="badge badge-red">Stale</span>}
-                <span className={`badge ${plan ? MODE_BADGE[data.defensive.mode] : BADGE[v]}`}>{loading ? '…' : plan ? plan.t : COLOUR_WORD[v]}</span>
+                <span className={`badge ${plan ? MODE_BADGE[data.defensive.mode] : BADGE[v]}`}>{loading ? '…' : plan ? plan.t : unread ? 'Not all read' : COLOUR_WORD[v]}</span>
             </div>
             {loading ? <Skeleton count={3} /> : !data
                 ? <div className="rk-na">Snapshot unavailable{error ? ` (${error})` : ''}. The Mac mini publishes it after each close.</div>

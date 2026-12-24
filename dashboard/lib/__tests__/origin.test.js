@@ -33,7 +33,7 @@ test('priceMove: only an ex-dividend session, a dividend-sized gap and a live he
     expect(priceMove({ current: 1, dailyChange: { pct: 1.28 } }, sheet, EX)).toEqual({ value: '1.28%', source: 'SPY price' });   // exactly 0.20
     expect(priceMove({ current: 1, dailyChange: { pct: 0.98 } }, sheet, EX)).toEqual({ value: '0.98%', source: 'SPY price' });   // exactly 0.50
     expect(priceMove({ current: 1, dailyChange: { pct: 1.29 } }, sheet, EX)).toBe(sheet);
-    expect(priceMove({ current: 1, dailyChange: { pct: 0.97 } }, sheet, EX)).toBe(sheet);
+    expect(priceMove({ current: 1, dailyChange: { pct: 0.97 } }, sheet, EX)).toEqual({ value: '0.97%', source: 'SPY price' });   // past 0.50: the any-day rule
     expect(priceMove({ current: 1, dailyChange: { pct: 1.8 } }, sheet, EX)).toBe(sheet);
     expect(priceMove({ current: 1, dailyChange: { pct: -1.15 } }, { value: '-0.85%' }, EX)).toEqual({ value: '-1.15%', source: 'SPY price' });
     expect(priceMove({ current: 1, dailyChange: { pct: -0.001 } }, { value: '0.30%' }, EX).value).toBe('0.00%');
@@ -83,4 +83,14 @@ test('quotePrice: on a weekend the settle in the bars beats CNBC\'s pre-settleme
     expect(quotePrice({ asOf: '2026-12-18', price: 5.46, lastTime: '2026-12-18T15:00:00.000-0500' }, fri)).toBe(5.46);
     // no quote: the last bar
     expect(quotePrice(undefined, fri)).toBe(5.45);
+});
+
+test('priceMove: any day more than half a point apart, the live SPY card wins over the undated sheet cell (24 Dec 2026)', () => {
+    const day = { now: new Date('2026-12-23T15:00:00Z') }, frozen = { value: '-1.21%', source: 'Google Sheets' }, card = { current: 734.44, dailyChange: { pct: 0.79 } };
+    expect(priceMove(card, frozen, day)).toEqual({ value: '0.79%', source: 'SPY price' });
+    expect(priceMove(card, { value: '1.29%' }, day)).toEqual({ value: '1.29%' });                        // exactly 0.50: untouched
+    expect(priceMove(card, { value: '0.29%' }, day)).toEqual({ value: '0.29%' });
+    expect(priceMove(card, { value: '1.30%' }, day).value).toBe('0.79%');
+    for (const c of [{ ...card, _meta: { stale: true, lastGoodAt: '2026-12-21T21:00:00Z' } }, { ...card, error: 'x' }]) expect(priceMove(c, frozen, day)).toBe(frozen);
+    expect(priceMove(card, frozen, { ...day, saved: true })).toBe(frozen);
 });

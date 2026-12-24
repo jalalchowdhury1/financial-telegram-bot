@@ -116,7 +116,7 @@ def test_ballast_swap_and_topup(curves, tmp_path):
     assert split.topup_due({**s, "main": 70.4}, c, "2027-02-22") == ""
 
 
-# --- 23 Dec 2026: Composer's own curves set the split; the engine only carries on (FAKE numbers throughout) -----------
+# --- 23 Dec 2026: Composer's own curves set the split; the engine only checks them (FAKE numbers throughout) -----------
 def composer(tmp_path, m, s, o3="S"):
     """own-watch's saved copy: trees by id, curves by ISO day (FAKE)."""
     iso = lambda c: {str(split.DAY0 + __import__("datetime").timedelta(d)): v for d, v in c.items()}
@@ -129,8 +129,8 @@ def test_composer_curves_set_the_split_and_an_engine_slip_is_noted_not_flagged(c
     curves("M", {**m, DAY + 5: 13.2}); curves("S", {DAY: 4.0, DAY + 3: 4.2, DAY + 4: 4.2 * 0.958, DAY + 5: 4.2 * 0.958})
     composer(tmp_path, m, {DAY: 4.0, DAY + 3: 4.2, DAY + 4: 4.2 * 1.017})   # Composer has not served DAY+5 yet
     s = split.snapshot(cfg())
-    main, shar = 700 * 13.2 / 10, 300 * 4.2 * 1.017 / 4.0                   # Composer to DAY+4, then the engine's DAY+5 move
-    assert s["asOf"] == "2026-11-18" and s["main"] == round(100 * main / (main + shar), 2)
+    main, shar = 700 * 12.0 / 10, 300 * 4.2 * 1.017 / 4.0                   # Composer to DAY+4; the engine-only DAY+5 waits for the 09:00 run
+    assert s["asOf"] == "2026-11-17" and s["main"] == round(100 * main / (main + shar), 2)
     assert "flag" not in s and "note · Opposite 3 engine ≠ Composer on 2026-11-17" in capsys.readouterr().out   # the number is Composer's: a note, never a hold
     s = {**s, "flag": "Opposite 3: no Composer curve"}
     t = {**cfg(), "topup": {"next": "2026-11-18", "every": 91}}
@@ -145,6 +145,29 @@ def test_engine_and_composer_agreeing_publish_the_same_feed_as_before(curves, tm
                  "anchored": "2026-11-13", "other": "Opposite 3"}
     (tmp_path / "own-watch-last.json").unlink()
     assert split.snapshot(cfg())["flag"] == "Main: no Composer curve · Opposite 3: no Composer curve"   # nothing to check it on
+
+
+def test_a_composer_copy_that_stands_still_is_flagged_and_one_close_behind_is_not(curves, tmp_path):
+    """FAKE: 24 Dec 2026, own-watch's copy could stop for days while the engine carried the split on with no flag."""
+    m, sh = {DAY: 10.0, DAY + 3: 12.0}, {DAY: 4.0, DAY + 3: 4.2}
+    composer(tmp_path, m, sh)
+    curves("M", {**m, DAY + 4: 13.0}); curves("S", {**sh, DAY + 4: 4.2})         # the 04:00 run on a normal night
+    s = split.snapshot(cfg())
+    assert "flag" not in s and (s["asOf"], s["main"]) == ("2026-11-16", 72.73)
+    curves("M", {**m, DAY + 4: 13.0, DAY + 5: 14.0}); curves("S", {**sh, DAY + 4: 4.2, DAY + 5: 4.2})
+    s = split.snapshot(cfg())
+    assert s["flag"] == "Main: Composer's curve ends 2026-11-16 · Opposite 3: Composer's curve ends 2026-11-16"
+    assert (s["asOf"], s["main"]) == ("2026-11-16", 72.73)                       # and never the engine's own number
+
+
+def test_an_anchor_newer_than_composers_copy_still_publishes_the_anchor(curves, tmp_path):
+    m, sh = {DAY: 10.0, DAY + 3: 12.0}, {DAY: 4.0, DAY + 3: 4.2}                 # FAKE
+    curves("M", m); curves("S", sh); composer(tmp_path, {DAY: 10.0}, {DAY: 4.0})
+    s = split.snapshot(cfg("2026-11-16"))
+    assert (s["asOf"], s["main"]) == ("2026-11-16", 70.0) and "flag" not in s
+    curves("M", {**m, DAY + 4: 13.0}); curves("S", {**sh, DAY + 4: 4.2})         # two closes past the copy, one past the anchor
+    s = split.snapshot(cfg("2026-11-16"))
+    assert (s["asOf"], s["main"]) == ("2026-11-16", 70.0) and "flag" not in s
 
 
 def test_a_flag_rings_the_why_and_keeps_the_topup_day(curves, tmp_path, monkeypatch):

@@ -201,21 +201,30 @@ export async function resolveLiveFields({ faults, fetchText, fetchJson, fredApiK
     // The range is checked with NYSE closed too: Cboe also computes VIX overnight (Global
     // Trading Hours, evenings and pre-dawn), so a weekend after a spike leaves a right sheet
     // far off the last close (23 Nov 2026 05:30 ET: sheet 30.17, Friday close 35.89, row red).
-    const sv = fields.vixCurrent;
-    if (sv && (sv.tier === 'main' || sv.tier === 'alt') && !faults?.has?.('sheets_cboe')) {
+    // The 3M cell sits in the same sheet and gets the same check (24 Dec 2026: only VIX had it, so a frozen 3M cell
+    // under a fresh VIX could hide "VIX above VIX 3M"). A VIX caught frozen takes the sheet's 3M cell with it: the
+    // ratio never mixes a frozen cell with a fresh one.
+    const vixCells = ['vixCurrent', 'vixThreeMonth'].filter((f) => ['main', 'alt'].includes(fields[f]?.tier));
+    if (!faults?.has?.('sheets_cboe')) await Promise.all(vixCells.map(async (f) => {
+        const sv = fields[f], name = f === 'vixCurrent' ? 'VIX' : 'VIX 3M', sym = f === 'vixCurrent' ? '.VIX' : '.VIX3M';
         try {
-            const last = await cboeLatest('vixCurrent', fetchText, now);
+            const last = await cboeLatest(f, fetchText, now);
             const st = dailyCloseStatus(last.date, nowMs);
             const off = Math.abs(parseFloat(sv.value) / last.value - 1);
             if (off > (st.current ? 0.15 : 0.25)) {
-                const msg = `sheet VIX ${sv.value} is ${Math.round(off * 100)}% off CBOE close ${last.value.toFixed(2)} (${last.date})`;
-                const q = await cnbc(['.VIX'], { revalidate: 60, timeout: 4000, tries: 1 }).then((m) => m['.VIX']).catch(() => null);
+                const msg = `sheet ${name} ${sv.value} is ${Math.round(off * 100)}% off CBOE close ${last.value.toFixed(2)} (${last.date})`;
+                const q = await cnbc([sym], { revalidate: 60, timeout: 4000, tries: 1 }).then((m) => m[sym]).catch(() => null);
                 const v = parseFloat(sv.value);
                 if (q && q.asOf > last.date && v >= q.low && v <= q.high) messages.push(`${msg}, but inside today's live range ${q.low}–${q.high} (CNBC ${q.lastTime}): sheet stands`);
-                else if (st.current) { fields.vixCurrent = null; messages.push(`${msg}: serving CBOE`); }
-                else { fields.vixCurrent = { ...sv, source: `${sv.source} (${msg})`, live: false, stale: true }; messages.push(`${msg}: flagged stale`); }
+                else if (st.current) { fields[f] = null; messages.push(`${msg}: serving CBOE`); }
+                else { fields[f] = { ...sv, source: `${sv.source} (${msg})`, live: false, stale: true }; messages.push(`${msg}: flagged stale`); }
             }
         } catch { /* no CBOE reference: the sheet value stands, as before */ }
+    }));
+    const m3 = fields.vixThreeMonth;
+    if (vixCells.length === 2 && m3?.live && !fields.vixCurrent?.live) {
+        fields.vixThreeMonth = fields.vixCurrent ? { ...m3, source: `${m3.source} (same sheet as a frozen VIX)`, live: false, stale: true } : null;
+        messages.push('VIX 3M: same sheet as a frozen VIX, not used live');
     }
 
     // VIX levels the sheet couldn't give: CBOE (same-day) → FRED (lags a trading day).

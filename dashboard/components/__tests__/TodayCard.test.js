@@ -28,3 +28,12 @@ it('a normal day says nothing of it', async () => {
     fireEvent.click(screen.getByText(/ahead$/));
     expect(head()).not.toMatch(/backup/);
 });
+
+it('a split the Mac could not confirm: the card says so and never names it as a move', () => {
+    const { todayVerdict } = require('../TodayCard');
+    const split = { main: 85, other: 'FAKE', target: 70, band: 10, out: true };
+    expect(todayVerdict({ split, centred: null }, null).parts[0].text).toBe('Split 85 / 15');
+    const texts = todayVerdict({ split: { ...split, flag: "Main: Composer's curve ends 2026-12-18" }, centred: null }, null).parts.map((p) => p.text);
+    expect(texts[0]).toBe('Split not confirmed');
+    expect(texts.join()).not.toMatch(/85/);
+});

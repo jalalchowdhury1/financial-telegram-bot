@@ -390,6 +390,21 @@ describe('the top line', () => {
         it('names the ballast seat from the data (22 Nov: he swaps Shartino for Opposite 3)', async () => {
             expect((await show({ ...snap, main: 82, other: 'Opposite 3' })).textContent).toMatch(/Main \/ Opposite 3.*Move 15% of Main → Opposite 3/);
         });
+        it('a split the Mac could not confirm: the number, "Not confirmed" and never a move (24 Dec 2026)', async () => {
+            const history = [['2098-12-31', 80], ['2099-01-01', 81], ['2099-01-02', 82]]; // FAKE
+            const t = await show({ ...snap, main: 82, flag: "Main: Composer's curve ends 2026-12-18", logFrom: '2098-12-31', history });
+            await waitFor(() => expect(screen.getByText('Nothing firing')).toBeInTheDocument());
+            expect(t.textContent).toMatch(/82 \/ 18Not confirmed/);
+            expect(document.body.textContent).not.toContain('Move ');
+            expect(t.querySelector('.tone-caution').title).toMatch(/Composer's curve ends/);
+            expect(document.querySelector('.v2-today').textContent).not.toContain('Split 82');
+            fireEvent.click(t.closest('button') || t);
+            expect(within(await screen.findByRole('dialog')).getByText(/^Not confirmed · Main: Composer's curve ends 2026-12-18/)).toBeInTheDocument();
+            expect(screen.getByRole('dialog').textContent).not.toContain('move money');
+            fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+            fireEvent.click(await screen.findByRole('button', { name: 'Split not confirmed' }));
+            expect((await screen.findByRole('dialog')).textContent).toContain("Not confirmed · Main: Composer's curve ends 2026-12-18.");
+        });
         it('inside the band it stays off the top line: Nothing firing', async () => {
             await show(snap);
             await waitFor(() => expect(screen.getByText('Nothing firing')).toBeInTheDocument());

@@ -74,6 +74,7 @@ Browser ─▶ Vercel (Next.js /dashboard) ─▶ /api/* route ─┬─▶ API 
 **Origin overlay (stale-stats audit, 19 Dec 2026).** `dashboard/lib/origin.js` lays two fresher origin prints over FRED in `/api/fred`: consumer sentiment from UMich's own `tbmics.csv` (FRED's UMCSENT is held back a month) and the 10Y real yield from Treasury's real yield curve CSV (FRED's DFII10 posts a day late). FRED stays the base; an origin row is used only when newer than FRED's newest, so a moved file or an outage changes nothing.
 
 **SPY move on a dividend day (19 Dec 2026).** The sheet's SPY move (Google) includes the dividend on the 4 ex-dividend days a year (18 Dec: sheet +1.48%, SPY's closes +1.15%, index +1.46%). `priceMove` in `dashboard/lib/glance.js` hands the move to the SPY card's own closes when the sheet is 0.2 to 0.5 point above a healthy card, so the move matches the price beside it on both views. Copper and gold: a weekend quote stamp is shown as Friday's session (`sessionDay` in `/api/fred`).
+**Holes in the prices (24 Dec 2026).** On any day the live SPY card's own move also wins when the sheet's cell is over 0.5 point off it (the cell has no date). `lib/spyTiers.js` takes "yesterday's close" only from the session just before, else the next source is tried. `lib/signals.js` serves a signal live only when every ticker has its last 15 sessions, and none at all after a 1.7x one-day jump (a share split in raw prices). The sheet's VIX 3M cell gets VIX's CBOE check, and a frozen VIX takes it along. `cnbcMetricFrom` uses the quote's own change when the bar before it is missing.
 
 **No lone lines (his 19 Dec 2026).** A short piece of information never gets a row of its own. /v2 footer = `.v2-foot-row` (feeds left, links + i right). Classic footer = `.dashboard-footer` (feeds left; History, version, deploy time, i right) and "Econ checked" sits in `.mkt-clock-row` beside the market clock. Rows scroll sideways on a phone, never wrap.
 
@@ -223,7 +224,7 @@ carry `name` (the tile's label, published as `other`), `curve` (a Mac-only file)
 replays that algo on the night shift's own engine and prices (`refresh`: one read-only GET of its tree) into that
 file, because the night shift measures Main and Shartino only. Anchor key `topup` `{next, every}` = his top-up
 reminder: on that day, from 09:00, one Now-page card + doorbell with the share to move (silent under 1 point off),
-then `next` moves on by `every` days. Freshness item `split` (grace 18 h). Its input is the
+then `next` moves on by `every` days. Freshness item `split` (grace 20.5 h: the 09:00 run is 20 h after a half day's close). Its input is the
 newest close that is already DUE, not the newest close: counted from the newest one, each 16:00 reset the
 clock and a split days behind read fine all evening and night (red team 14 Nov; `/api/rubber-band`'s item
 still has that gap). The tile judges the same rule itself (`splitStale`): "Old · <day>", and "Totals Nd old ·
@@ -234,8 +235,10 @@ as `history`. The log was born 14 Nov 2026 with the 3 months before the anchor r
 curves (true only if no money moved then): `logFrom` marks where the real log starts, drawn dashed before it.
 **Composer's curves first (23 Dec 2026):** an unposted payout cost Opposite 3 4.2 points on the engine on 21 Dec and the
 tile read 0.8 point too much Main. `seat_curves()` now rolls each seat on Composer's OWN curve (the copy own-watch saves at
-06:25 in `~/.config/own-watch/trees/last.json`, matched by tree `id` = the seat's `sid`), carried on by the engine's moves
-only for days Composer has not served yet (the 04:00 run). A day since the anchor where engine and Composer daily
+06:25 in `~/.config/own-watch/trees/last.json`, matched by tree `id` = the seat's `sid`). The engine only checks it: a close Composer has not served is not published
+(24 Dec 2026: the 04:00 run showed last night's close unchecked until 09:00; it now repeats the last checked close), and a
+copy more than one close behind the engine is a `flag` (`Main: Composer's curve ends <day>`). On /v2 a flagged split names
+no move: the tile's sub line says "Not confirmed", the Today card "Split not confirmed", the reason is in both sheets. A day since the anchor where engine and Composer daily
 returns differ by more than `GAP` (0.25 pt) is only a `note ·` log line (the number is already Composer's; a flag there
 would hold the top-up until a re-anchor). A seat with no Composer curve, or a tree edited since the anchor (`refresh()`
 prints each replayed tree's sha, as main-match's; `set` stores it per seat, an anchor without shas never flags) adds a
@@ -2394,6 +2397,13 @@ back, restore them from git history (`git log --diff-filter=D -- .github/workflo
   step pings Telegram (30 Oct 2026: a 10-min setup hang cancelled the check silently). `test_health_check_cannot_die_silently` guards it.
 
 ## Defensive trigger: buttons instead of "Reply DONE" (11 Sep 2026)
+
+**Curves not read (24 Dec 2026):** a machine curve missing, or ending more than one session before the closes, is not read
+(one session behind is a normal night). The radar publishes `dials.machines.not_read: [names]` and says "Curves not read";
+the trigger then never resets the red count, never counts a green close, never stands down or says re-enter on it. After 2
+such closes a red on the legs left counts again (`MACHINES_HOLD_MAX`). A leg that stays dead therefore holds re-entry until
+its id is fixed. On a night with an old curve, or an amber or red leg gone unread,
+no calmer machines or verdict colour is sent or saved, even beside another dial's change; a worse one is.
 
 `scripts/defensive_trigger.py` alerts and hourly reminders carry inline buttons
 [✅ Done — cash parked / cash back in] [⏰ Defer 1h]. Taps are received by health-hub's

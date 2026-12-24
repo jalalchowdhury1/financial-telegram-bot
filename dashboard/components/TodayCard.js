@@ -39,7 +39,8 @@ export const ownRead = (own, now = Date.now()) => (own === undefined ? undefined
 export function todayVerdict(sig, own) {
     const s = sig || {}, look = [], unread = [];
     const loading = sig === undefined || own === undefined || (!!sig && (s.split === undefined || s.centred === undefined));
-    if (s.split?.out) look.push({ text: `Split ${s.split.main} / ${100 - s.split.main}`, cell: 'split' });
+    if (s.split?.flag) look.push({ text: 'Split not confirmed', cell: 'split' });
+    else if (s.split?.out) look.push({ text: `Split ${s.split.main} / ${100 - s.split.main}`, cell: 'split' });
     (own?.alarms || []).filter((a) => a.state === 'tripped').forEach((a) => look.push({ text: a.name, cell: 'alarms' }));
     if (own?.near?.gap === 0) look.push({ text: own.near.side === 'dip' ? 'Dip day' : 'Hot day', cell: 'near' });
     if (s.centred?.off > 0) look.push({ text: `${s.centred.off} off centre`, cell: 'centred' });
@@ -179,6 +180,7 @@ export default function TodayCard({ sig, tick, bust }) {
                     <Say lines={[
                         s.split ? 'An estimate: your last totals, rolled on.' : 'Missing or not the newest close.',
                         s.split?.out ? 'Out of the fine zone today.' : s.split ? 'Inside the fine zone.' : null,
+                        s.split?.flag ? `Not confirmed · ${s.split.flag}.` : null,
                         s.split?.totalsOld ? 'Your totals are over a month old.' : null,
                     ]} />
                 </Sheet>

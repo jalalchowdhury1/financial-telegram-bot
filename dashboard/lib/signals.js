@@ -134,11 +134,21 @@ export function withSpot(bars, q, expected) {
 
 const lastDate = (bars) => bars[bars.length - 1].date;
 
+/** Do the bars hold a real close for every one of their last 15 NYSE sessions? (Yahoo left 22 Dec 2026 out: a 10-day RSI then read 11 days.) */
+function whole(bars) {
+    const have = new Set(bars.slice(-40).filter((b) => b.price > 0).map((b) => b.date));
+    for (let i = 0, d = lastDate(bars); i < 15; i++, d = sessionBefore(d)) if (!have.has(d)) return false;
+    return true;
+}
+
+/** A close 1.7x the one before, up or down, within 60 bars: these are raw prices, so that is a share split, not a move (the largest real one is 1.63x). */
+const splitDay = (bars) => bars.slice(-60).filter((b) => b.price > 0).find((b, i, a) => i > 0 && Math.max(b.price / a[i - 1].price, a[i - 1].price / b.price) > 1.7)?.date;
+
 /**
  * Daily bars for one ticker: Nasdaq → CNBC → Yahoo (all raw closes). Returns {bars, source}.
  * A tier whose newest bar is short of the latest completed session is kept only as a
  * standby while the next tier is tried (30 Nov: Nasdaq skipped the 27 Nov half day, CNBC
- * had it); the freshest one wins, so a short list never hides a full one.
+ * had it); so is one with a missing or empty session in its last 15. A whole list wins, then the freshest.
  */
 async function barsFor(ticker, { faults, nasdaq, cnbcBars, yahoo, messages, expected }) {
     const tiers = [
@@ -151,9 +161,10 @@ async function barsFor(ticker, { faults, nasdaq, cnbcBars, yahoo, messages, expe
         try {
             const bars = await gate(faultName, faults, fetchBars);
             if (bars.length < 60) { messages.push(`${ticker}: ${source} gave ${bars.length} bars`); continue; }
-            if (!best || lastDate(bars) > lastDate(best.bars)) best = { bars, source };
-            if (lastDate(bars) >= expected) return best;
-            messages.push(`${ticker}: ${source} ends ${lastDate(bars)}, short of ${expected}`);
+            const b = { bars, source, whole: whole(bars) };
+            if (b.whole && lastDate(bars) >= expected) return b;
+            if (!best || (b.whole !== best.whole ? b.whole : lastDate(bars) > lastDate(best.bars))) best = b;
+            messages.push(`${ticker}: ${source} ${b.whole ? `ends ${lastDate(bars)}, short of ${expected}` : 'lacks a session in its last 15'}`);
         } catch (e) { messages.push(`${ticker}: ${source} failed (${String(e?.message).slice(0, 80)})`); }
     }
     if (best) return best;
@@ -200,14 +211,17 @@ export async function resolveSignals({ faults = new Set(), now = Date.now(), nas
             const missing = group.filter((t) => !got[t]);
             if (missing.length) throw new Error(`no daily bars for ${missing.join(', ')}`);
             const g = groupBars(group, got, spot, expected);
+            const split = group.map((t) => [t, splitDay(g.bars[t])]).find(([, d]) => d);
+            if (split) throw new Error(`${split[0]} price jump on ${split[1]} looks like a share split`);
             const r = compute(g.bars);
-            const live = r.asOf >= expected;
+            const holes = group.filter((t) => !got[t].whole);
+            const live = r.asOf >= expected && !holes.length;
             const intraday = r.asOf > expected;
             const srcs = [...new Set(group.map((t) => got[t].source))].join('+');
             const when = intraday ? `intraday ${r.asOf}, live CNBC prices` : `${r.asOf} close`;
             out[field] = {
                 value: r.value,
-                source: `Computed from ${srcs}${g.spot ? ' + CNBC' : ''} prices (${when})${live ? '' : `; latest session is ${expected}`}`,
+                source: `Computed from ${srcs}${g.spot ? ' + CNBC' : ''} prices (${when})${live ? '' : holes.length ? `; a session is missing for ${holes.join(', ')}` : `; latest session is ${expected}`}`,
                 live,
                 stale: !live,
                 asOf: r.asOf,

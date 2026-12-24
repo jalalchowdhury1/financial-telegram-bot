@@ -142,6 +142,21 @@ describe('parsers + freshness', () => {
         expect(m.dailyChange.value).toBeCloseTo(0.17, 6);
     });
 
+    test('CNBC: the bar before the quote is missing → the quote\'s own change; with none, no change (24 Dec 2026, FAKE)', () => {
+        const { marketWindow } = require('../marketWindow');
+        const at = Date.parse('2026-12-23T20:00:00Z'), bars = [{ date: '2026-12-18', price: 70 }, { date: '2026-12-21', price: 71.5 }];
+        const m = tiers.cnbcMetricFrom({ price: 74, change: 0.5, asOf: '2026-12-23' }, bars, { now: at });
+        expect(m.dailyChange.value).toBeCloseTo(0.5, 6);
+        expect(m.history.slice(-2)).toEqual([{ date: '2026-12-22', price: 73.5 }, { date: '2026-12-23', price: 74 }]);
+        for (const change of [0, NaN]) {
+            const d = tiers.cnbcMetricFrom({ price: 74, change, asOf: '2026-12-23' }, bars, { now: at });
+            expect(d).toMatchObject({ current: 74, dailyChange: { value: null, pct: null } });
+            expect(marketWindow(d)).toBeNull();
+        }
+        const after = tiers.cnbcMetricFrom({ price: 74, change: 9, asOf: '2026-11-27' }, [{ date: '2026-11-24', price: 72 }, { date: '2026-11-25', price: 73 }], { now: Date.parse('2026-11-27T20:00:00Z') });
+        expect(after.dailyChange.value).toBeCloseTo(1, 6);                                             // Thanksgiving is no hole
+    });
+
     test('CNBC weekend: Friday\'s settle dated Saturday is Friday\'s bar, so the change is Friday\'s move', () => {
         // Live 25 Oct 2026: '@CL.1' last 103.27, change 0.00, last_time 2026-10-24, settleDate 2026-10-23.
         const sun = Date.parse('2026-10-25T15:00:00Z');

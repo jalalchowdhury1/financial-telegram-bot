@@ -67,8 +67,9 @@ export default function SplitHistory({ split, onClose }) {
                 <SplitChart split={split} />
                 <div className="v2-sh-row"><span>{day(first.date)} · {pc(first.value)}</span><span>{day(last.date)} · {pc(last.value)}</span></div>
                 <div className="v2-sh-row"><span>High {pc(top.value)} · {day(top.date)}</span><span>Low {pc(low.value)} · {day(low.date)}</span></div>
+                {typeof split.flag === 'string' && <p className="v2-aa-foot">Not confirmed · {split.flag.slice(0, 120)}</p>}
                 {cut > 0 && <p className="v2-aa-foot">Dashed = before {day(split.logFrom)}: estimate, as if no money moved</p>}
-                <p className="v2-aa-foot">Shaded = fine ({T - B}–{T + B}%) · outside it, move money</p>
+                <p className="v2-aa-foot">Shaded = fine ({T - B}–{T + B}%){split.flag ? '' : ' · outside it, move money'}</p>
                 <p className="v2-aa-foot">Estimate from the night shift&apos;s replay · one point a close</p>
             </div>
         </div>,
