@@ -386,7 +386,7 @@ def verdict(dials):
 
 
 # --- snapshot ---------------------------------------------------------------------------
-def _pct(x, nd=3):
+def _pct(x, nd=4):   # 4 dp: the page rounds once (3 dp then 2 made -0.0547% show -0.06%, 23 Dec 2026)
     return None if x is None else round(100 * x, nd)
 
 

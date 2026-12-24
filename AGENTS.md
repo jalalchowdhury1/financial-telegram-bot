@@ -1374,6 +1374,9 @@ so `isGood` rejects an empty digest rather than letting it claim "nothing change
   when any NYSE session among the last 15 finished ones is missing (`missing_sessions`, holidays in `NYSE_HOLIDAYS` =
   `dashboard/lib/marketClock.js`, a test fails on drift; extend both together). `fetch_qqq_closes` fills a missing LAST
   day from the same reply's quote (`history_metadata` regularMarketPrice) only when the quote is dated that day.
+- **Percents publish at 4 dp (23 Dec 2026):** `_pct` (every `*_pct` of a dial + the history lines) keeps 4 decimals so a
+  page rounds once (3 dp then `toFixed(2)` showed −0.0547% as −0.06%). Colours use the raw fraction; the re-entry check
+  (`defensive_trigger.py`, edge > 0.2) reads the published 4 dp value.
 - The route is never-throw via `serve()`; a snapshot older than 4 days is served with
   `_meta.stale` (a missed nightly run — nothing on Vercel can fix that). Health check:
   `check_rubber_band`. The Telegram brief carries one optional 🪢 line

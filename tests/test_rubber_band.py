@@ -271,6 +271,11 @@ def test_build_snapshot_has_five_dials_verdict_and_history():
     assert snap["dials"]["slow"]["n"] == rb.SPEC["dip"]["slow_n"]
 
 
+def test_percents_publish_at_4_dp_so_the_page_rounds_once():
+    """FAKE number shaped like the 23 Dec 2026 rallies dial: −0.0547% was published as −0.055 and shown as −0.06%."""
+    assert rb._pct(-0.0005471) == -0.0547 and f"{rb._pct(-0.0005471):.2f}" == "-0.05" and rb._pct(None) is None
+
+
 def test_build_snapshot_with_too_little_history_goes_grey_not_crash():
     px = _synthetic_closes(n=40)
     dates = [f"D{i:05d}" for i in range(len(px))]
