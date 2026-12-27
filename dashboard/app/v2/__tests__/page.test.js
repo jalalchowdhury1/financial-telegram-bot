@@ -984,3 +984,19 @@ it('the closed Polymarket card says what its ▲/▼ numbers are, on its title r
     expect(title.querySelector('.v2-slot-cap').textContent).toBe('30d change');
     expect(document.querySelector('[data-jump="Polymarket"]').className).toMatch(/is-calm/);
 });
+
+it('one open, and each refresh, asks /api/own, /api/split and /api/centred once each (CPU is billed per run)', async () => {
+    const sheetsOk = Promise.resolve({ status: 200, json: async () => ({ NotSoBoring: 'ON', FrontRunner: 'BIL (T-Bill ETF)', AAIIDiff: '3.60%' }) });
+    writeSnap('sheets', { NotSoBoring: 'ON', FrontRunner: 'BIL (T-Bill ETF)', AAIIDiff: '2.00%' }); // last visit's copy paints first, then the live one lands
+    mockRoutes({ '/api/market-extra': Promise.resolve({ status: 200, json: async () => ({}) }), '/api/sheets': sheetsOk });
+    const count = () => Object.fromEntries(['/api/own', '/api/split', '/api/centred']
+        .map((p) => [p, global.fetch.mock.calls.filter(([u]) => String(u).split('?')[0] === p).length]));
+    render(<DashboardV2 />);
+    await waitFor(() => expect(screen.getByLabelText('Refresh all data')).not.toBeDisabled());
+    await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
+    expect(count()).toEqual({ '/api/own': 1, '/api/split': 1, '/api/centred': 1 });
+    fireEvent.click(screen.getByLabelText('Refresh all data'));
+    await waitFor(() => expect(screen.getByLabelText('Refresh all data')).not.toBeDisabled());
+    await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
+    expect(count()).toEqual({ '/api/own': 2, '/api/split': 2, '/api/centred': 2 });
+});

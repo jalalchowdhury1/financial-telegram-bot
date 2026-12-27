@@ -34,6 +34,7 @@ export default function useFeeds() {
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
     const [refreshTick, setRefreshTick] = useState(0);
+    const [loadTick, setLoadTick] = useState(0); // +1 as each refresh starts (not the first load): the side cards' own reads (/api/own, /api/split, /api/centred) follow it, once per load
     const [updatedAt, setUpdatedAt] = useState(null);
     const [systemStatus, setSystemStatus] = useState(null);
     const [apiErrors, setApiErrors] = useState([]);
@@ -82,6 +83,7 @@ export default function useFeeds() {
         setRefreshing(true);
         setApiErrors([]);
         setBustKey(bust);
+        if (lastFetchRef.current) setLoadTick((t) => t + 1);
         lastFetchRef.current = Date.now();
         const got = {};
         let live = 0;
@@ -197,7 +199,7 @@ export default function useFeeds() {
     }, [seenNow, updatedAt]); // eslint-disable-line react-hooks/exhaustive-deps
 
     return {
-        data, loading, refreshing, refreshTick, updatedAt, systemStatus, apiErrors,
+        data, loading, refreshing, refreshTick, loadTick, updatedAt, systemStatus, apiErrors,
         pending, bustKey, savedAt, saved, seenBase, seenNow, refreshNow,
         marksOff: MARK_INPUTS.some((k) => k in savedAt),
         anySaved: saved(...Object.keys(savedAt)),

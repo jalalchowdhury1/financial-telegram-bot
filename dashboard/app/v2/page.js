@@ -927,11 +927,11 @@ function TriggerLine({ points, line, tag, tone }) {
     );
 }
 
-function Signals({ sheets, spy, loading, old, onState, onToday }) {
+function Signals({ sheets, tick, spy, loading, old, onState, onToday }) {
     const na = loading ? '…' : 'N/A';
     const [study, setStudy] = useState(false);
     const [split, setSplit] = useState(undefined); // undefined = loading, null = unread
-    useEffect(() => { getJson('/api/split').then((j) => setSplit((had) => (validateSplit(j) ? j : had ?? null))); }, [sheets]); // again on each page refresh; a failed one keeps the number it had
+    useEffect(() => { getJson('/api/split').then((j) => setSplit((had) => (validateSplit(j) ? j : had ?? null))); }, [tick]); // again on each page refresh (not on each sheets copy landing); a failed one keeps the number it had
     const splitOld = split && splitStale(split); // judged here too: a saved copy of the route goes old without saying so
     const splitM = split ? Math.round(split.main) : 0, splitOff = split ? splitM - split.target : 0; // the number he reads decides
     const splitOut = !!split && Math.abs(splitOff) >= split.band;
@@ -941,7 +941,7 @@ function Signals({ sheets, spy, loading, old, onState, onToday }) {
         ? `Move ${Math.round(((split.main - split.target) / split.main) * 100)}% of Main → ${split.other || 'Opposite 3'}`
         : `Move ${Math.round(((split.target - split.main) / (100 - split.main)) * 100)}% of ${split.other || 'Opposite 3'} → Main`;
     const [centred, setCentred] = useState(undefined); // same as the split: undefined = loading, null = unread
-    useEffect(() => { getJson('/api/centred').then((j) => setCentred((had) => (validateCentred(j) ? j : had ?? null))); }, [sheets]);
+    useEffect(() => { getJson('/api/centred').then((j) => setCentred((had) => (validateCentred(j) ? j : had ?? null))); }, [tick]);
     const centredOld = centred && centredStale(centred);
     const centredOff = !!centred && !centredOld && centred.state === 'off' && centred.off > 0;
     const anchorDays = split ? Math.floor((Date.now() - Date.parse(`${split.anchored}T12:00:00Z`)) / 864e5) : 0;
@@ -1342,7 +1342,7 @@ export default function DashboardV2() {
                     <section id="now" className="v2-now" aria-label="The market now">
                         <div className="v2-phone-clock"><ErrorBoundary><MarketClock /></ErrorBoundary></div>
                         <ErrorBoundary resetKey={refreshTick}><TodayLine items={(sigState || comboState) && [...(sigState || [null]), ...(comboState || [null])]} /></ErrorBoundary>
-                        <ErrorBoundary resetKey={refreshTick}><TodayCard sig={todaySig} tick={sheets} bust={f.bustKey} /></ErrorBoundary>
+                        <ErrorBoundary resetKey={refreshTick}><TodayCard sig={todaySig} tick={f.loadTick} bust={f.bustKey} /></ErrorBoundary>
                         <div className="v2-hero" ref={heroRef}>
                             <div className="v2-hero-spy" data-jump="SPY overview" data-cached={saved('spy', 'spyDailyMove')}>
                                 <ErrorBoundary resetKey={refreshTick}>
@@ -1425,7 +1425,7 @@ export default function DashboardV2() {
 
                     <Section id="signals" title="Signals">
                         <div data-jump="Indicators" data-cached={saved('sheets')}>
-                            <ErrorBoundary resetKey={refreshTick}><Signals sheets={sheets} spy={spyOk ? spy.chartHistory : null} loading={pending.sheets && !sheets} old={!!saved('sheets')} onState={setSigState} onToday={setTodaySig} /></ErrorBoundary>
+                            <ErrorBoundary resetKey={refreshTick}><Signals sheets={sheets} tick={f.loadTick} spy={spyOk ? spy.chartHistory : null} loading={pending.sheets && !sheets} old={!!saved('sheets')} onState={setSigState} onToday={setTodaySig} /></ErrorBoundary>
                         </div>
                         <div className="v2-grid">
                             <ErrorBoundary resetKey={refreshTick}>
