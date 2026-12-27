@@ -140,3 +140,15 @@ def test_yfinance_uses_raw_closes_not_dividend_adjusted(monkeypatch):
     monkeypatch.setitem(sys.modules, 'yfinance', fake)
     assert f._fetch_yfinance('SPY')['current'] == 2.0
     assert seen.get('auto_adjust') is False
+
+
+def test_nasdaq_gives_up_in_3_seconds(monkeypatch):
+    """money-bot-2: api.nasdaq.com timed out on every call from AWS since 17 Dec 2026 (8 s each)."""
+    seen = {}
+
+    def get(url, timeout=None, **k):
+        seen['timeout'] = timeout
+        raise TimeoutError('read timed out')
+    monkeypatch.setattr(f.requests, 'get', get)
+    assert f._nasdaq_rows('SPY') == []
+    assert seen['timeout'] == 3

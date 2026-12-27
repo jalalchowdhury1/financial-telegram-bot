@@ -772,7 +772,8 @@ def _nasdaq_rows(symbol: str, years: int = 4) -> List[Dict]:
         frm = to - timedelta(days=int(years * 365.25) + 14)
         url = (f'https://api.nasdaq.com/api/quote/{symbol}/historical?assetclass=etf'
                f'&fromdate={frm}&todate={to}&limit=9999')
-        r = requests.get(url, timeout=8, headers={**_HEADERS, 'User-Agent': 'Mozilla/5.0', 'Accept': 'application/json'})
+        # 3 s, not 8: dead from AWS since 17 Dec 2026 (100 of 100 timed out), each /api/spy + brief paid 8 s.
+        r = requests.get(url, timeout=3, headers={**_HEADERS, 'User-Agent': 'Mozilla/5.0', 'Accept': 'application/json'})
         r.raise_for_status()
         out = []
         for row in (((r.json() or {}).get('data') or {}).get('tradesTable') or {}).get('rows') or []:
