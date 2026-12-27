@@ -2426,6 +2426,9 @@ the file). Done → ack; Defer → no reminder for 1 h, the stale-radar warning 
 A typed "done" in the chat still works (the webhook stores it as a text tap), and so does
 `defensive_trigger.py ack` from the concierge. `--dry` never reads taps. Reminder shape:
 `🛑 <b>Defensive · go defensive still open</b>` + italic `50% to cash · reminder #3` (ALERT-STYLE, 24 Oct 2026).
+**Night reminders are silent (27 Dec 2026, his choice):** a reminder that lands 22:00 to 07:00 in his zone
+(`~/.local/bin/his-tz --at <now>`: trip stops, else Eastern; any failure = Eastern) is still sent, with its buttons,
+but with `disable_notification`. The first alert and daytime reminders stay loud. Tests: `test_night_reminders_*`.
 
 Card anatomy (24 Oct 2026, ~/concierge/docs/ALERT-STYLE.md): bold `🛑 Defensive · <state>` (no ACT/INFO labels), an italic sub-line, a ≤3-line body (numbered Composer steps), buttons whose labels name the outcome, and the meta line LAST inside `<blockquote><i>…</i></blockquote>`. INFO cards go out with disable_notification.
 

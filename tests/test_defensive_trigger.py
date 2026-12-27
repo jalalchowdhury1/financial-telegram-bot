@@ -9,6 +9,7 @@ import pytest
 # Hermetic: the trigger reads the Tranche Map files from ~/concierge on the Mac mini; tests must never see them.
 os.environ["TRANCHE_MD"] = "/nonexistent/TRANCHE-EXECUTION.md"
 os.environ["TRANCHE_INSTRUMENTS"] = "/nonexistent/INSTRUMENTS.json"
+os.environ["HIS_TZ"] = "/nonexistent/his-tz"          # his zone lookup fails in tests = Eastern
 
 _spec = importlib.util.spec_from_file_location(
     "defensive_trigger", os.path.join(os.path.dirname(__file__), "..", "scripts", "defensive_trigger.py"))
@@ -404,3 +405,52 @@ def test_chat_comes_from_the_environment_or_the_repo_env_never_the_code(tmp_path
     monkeypatch.setenv("RUBBER_BAND_ALERT_CHAT", "222")
     assert dt._chat() == "222"
     assert not hasattr(dt, "FALLBACK_CHAT")
+
+
+# --- Night reminders arrive silently (his choice 27 Dec 2026): 22:00 to 07:00 where he is -----------------
+def _zone_script(tmp_path, monkeypatch, zone):
+    f = tmp_path / "his-tz"
+    f.write_text(f"#!/bin/sh\necho {zone}\n")
+    f.chmod(0o755)
+    monkeypatch.setattr(dt, "HIS_TZ", str(f))
+
+
+def _reminder_call(st, now):
+    calls = []
+    dt.nag(st, send=lambda *a: calls.append(a) or True, taps=lambda: {}, now=now, log=lambda *_: None)
+    return calls[0]                              # the reminder (a stale-radar warning may follow)
+
+
+@pytest.mark.parametrize("zone", ["America/New_York", "Asia/Dhaka"])
+@pytest.mark.parametrize("hm,quiet", [((21, 59), False), ((22, 0), True), ((6, 59), True), ((7, 0), False)])
+def test_night_reminders_are_silent_where_he_is(tmp_path, monkeypatch, zone, hm, quiet):
+    from zoneinfo import ZoneInfo
+    _zone_script(tmp_path, monkeypatch, zone)
+    st, _ = run([snap(closes()[0], slow="red")])
+    now = datetime(2027, 1, 20, *hm, tzinfo=ZoneInfo(zone)).astimezone(timezone.utc)
+    call = _reminder_call(st, now)
+    assert "#1" in call[0] and call[1] == dt.BUTTONS("PENDING_DEFENSIVE")   # still sent, still with its buttons
+    assert (call[2:] == (True,)) == quiet
+
+
+def test_first_alert_is_never_silent_even_at_night(tmp_path, monkeypatch):
+    from zoneinfo import ZoneInfo
+    _zone_script(tmp_path, monkeypatch, "Asia/Dhaka")
+    calls = []
+    now = datetime(2027, 1, 20, 2, 0, tzinfo=ZoneInfo("Asia/Dhaka")).astimezone(timezone.utc)
+    st, _ = dt.evaluate(snap(closes()[0], slow="red"), dt.fresh_state(), send=lambda *a: calls.append(a) or True,
+                        now=now, log=lambda *_: None)
+    assert st["mode"] == "PENDING_DEFENSIVE" and len(calls[-1]) == 2   # text + buttons, no silent flag
+
+
+@pytest.mark.parametrize("script", [None, "#!/bin/sh\necho Not/AZone\n", "#!/bin/sh\nexit 3\n"])
+def test_zone_lookup_failure_falls_back_to_eastern(tmp_path, monkeypatch, script):
+    f = tmp_path / "his-tz"
+    if script:
+        f.write_text(script)
+        f.chmod(0o755)
+    monkeypatch.setattr(dt, "HIS_TZ", str(f))
+    assert dt.his_zone(datetime(2027, 1, 20, 12, tzinfo=timezone.utc)).key == "America/New_York"
+    st, _ = run([snap(closes()[0], slow="red")])
+    # 23:00 in Dhaka is 12:00 Eastern: with no zone it is daytime, so the reminder is loud
+    assert len(_reminder_call(st, datetime(2027, 1, 20, 17, 0, tzinfo=timezone.utc))) == 2

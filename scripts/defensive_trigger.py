@@ -55,6 +55,7 @@ STALE_BUSINESS_DAYS = 4                              # no new close for this lon
 STEPS_EVERY_N_REMINDERS = 6                          # repeat the full steps every ~6 hours of nagging
 MACHINES_HOLD_MAX = 2                                # a missing-leg hold lasts this many closes, then a red on the legs left counts again (never a reset, never a green close)
 TAP_AFTER_STAND_DOWN_DAYS = 3                        # a Done tap this long after a stand-down is stale, not a move
+HIS_TZ = os.environ.get("HIS_TZ", os.path.expanduser("~/.local/bin/his-tz"))  # his zone now (trip stops, else Eastern)
 ACK_RE = re.compile(r"^\s*(done|✅|defensive done|re-?entered|back in|cash is in|cash is back)\b", re.I)
 MODES = ("INVESTED", "PENDING_DEFENSIVE", "DEFENSIVE", "PENDING_REENTRY")
 def BUTTONS(kind="PENDING_DEFENSIVE"):
@@ -133,10 +134,10 @@ def _send_quiet(send, text):
         return send(text)
 
 
-def _send_with_buttons(send, text, kind="PENDING_DEFENSIVE"):
+def _send_with_buttons(send, text, kind="PENDING_DEFENSIVE", silent=False):
     """Try sending with buttons; fall back to plain text if the callable only accepts one arg."""
     try:
-        return send(text, BUTTONS(kind))
+        return send(text, BUTTONS(kind), True) if silent else send(text, BUTTONS(kind))
     except TypeError:
         return send(text)
 
@@ -380,6 +381,22 @@ def business_days_between(a, b):
     return n
 
 
+def his_zone(now):
+    """The zone Jalal is in at `now`, from ~/.local/bin/his-tz (the nag runs on the Mac). Any problem = Eastern."""
+    from zoneinfo import ZoneInfo
+    try:
+        r = subprocess.run([HIS_TZ, "--at", now.isoformat()], capture_output=True, text=True, timeout=10)
+        return ZoneInfo(r.stdout.strip())
+    except Exception:                            # noqa: BLE001 — no script, bad output, timeout: home zone
+        return ZoneInfo("America/New_York")
+
+
+def night_where_he_is(now):
+    """22:00 to 07:00 in his zone: reminders still go, with their buttons, but without a sound."""
+    h = now.astimezone(his_zone(now)).hour
+    return h >= 22 or h < 7
+
+
 def _msg_label(text):
     """First line of a message, tags stripped, short — safe to log (never carries a token)."""
     first = re.sub(r"<[^>]+>", "", str(text or "")).strip().splitlines()
@@ -461,7 +478,10 @@ def _nag(st, send, taps, now, log):
         if not snoozed:                          # a ⏰ 2 h tap skips the reminder, never the stale check below
             p["reminders"] = p.get("reminders", 0) + 1
             text = msg_reminder(st)
-            if _send_with_buttons(send, text, p["kind"]):
+            quiet = night_where_he_is(now)
+            if quiet:
+                log("  night where he is: reminder goes silently")
+            if _send_with_buttons(send, text, p["kind"], silent=quiet):
                 sent.append(text)
                 p.pop("delivered", None)
 
