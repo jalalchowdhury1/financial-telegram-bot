@@ -1581,6 +1581,10 @@ measures what is SERVED, not whether a writer ran. The fleet monitor (github-not
   FRED series, so a frozen multpl page or CAPE standing in stayed green there. served = the P/E's own
   `peRatioAsOf` (multpl's intraday page stamp → that day's close; computed tier = its S&P close; Yahoo = fetch
   time); CAPE or no P/E = null. input = newest NYSE close; `graceH` 6.
+- `served:factors` + `served:jev-pills` (27 Dec 2026) — the Factor row and the Regime pills, graded like served:*:
+  factors = oldest of `asOf` + every `factors[].asOf`; pills = oldest of `_meta.dataAsOf` spy / breadth / vol (FRED +
+  credit are monthly/weekly, left out). AAII needs no row of its own: a survey > 9 days old, a last-good copy or no
+  AAII sets `/api/sheets` `hasErrors`, so `served:sheets` goes red with `why: "AAII is STALE …"`.
 - NOT covered (no timestamp in the served value): `/api/sheets` (NotSoBoring / FrontRunner /
   VIX sheet cells) and the Lambda's Telegram brief built from them.
 - Tests: `lib/__tests__/servedFreshness.test.js` (real producer shapes; fresh=green, stale=red).

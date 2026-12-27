@@ -158,7 +158,7 @@ export function isRed(item) {
 // saved (a copy saved after the close still reflects it; one saved before goes red
 // once the input is > grace old). Nothing served (Unavailable / error) → null → red.
 export const SERVED_COPY_GRACE_H = 6;
-export const SERVED_ROUTES = ['spy', 'spy-daily-move', 'market-extra', 'fred', 'sheets', 'fear-greed', 'vol', 'breadth'];
+export const SERVED_ROUTES = ['spy', 'spy-daily-move', 'market-extra', 'fred', 'sheets', 'fear-greed', 'vol', 'breadth', 'factors', 'jev-pills'];
 const ISO_RE = /(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z)/;
 
 /** null = nothing usable served; { copy:false } = live; { copy:true, savedMs } = a saved copy. */
@@ -181,6 +181,8 @@ export function servedCopyOf(payload) {
 // the oldest of the 10Y, 2Y, oil, gold, BTC and the dated FX pairs (audit A3: a dated quote
 // beats an older bar, so each carries the day it was priced); fear-greed = its asOf; vol =
 // its oldest ticker asOf; breadth = its oldest pair asOf. No date → the input age.
+// factors = the oldest of its benchmark and factor asOf; jev-pills = the oldest of its daily inputs
+// (SPY, breadth, vol; FRED + credit are monthly/weekly) (27 Dec 2026: neither row had a grade).
 const dayMs = (d) => (isDate(d) ? closeMsOf(d) ?? etWallToMs(d, 16 * 60) : null);
 // Bond-market holidays with NYSE open (Columbus Day, Veterans Day on a weekday or observed
 // Monday 12th after a Sunday): Treasury publishes no yields (no 10/12/2026, 11/11/2025 or
@@ -217,6 +219,8 @@ export function liveAsOfMs(name, payload) {
     }
     if (name === 'vol') return oldest((payload.tickers || []).map((x) => dayMs(x?.asOf)));
     if (name === 'breadth') return oldest(Object.values(payload.pairs || {}).map((x) => dayMs(x?.asOf)));
+    if (name === 'factors') return oldest([payload.asOf, ...(payload.factors || []).map((f) => f?.asOf)].map(dayMs));
+    if (name === 'jev-pills') { const d = payload._meta?.dataAsOf || {}; return oldest([d.spy, d.breadth, d.vol].map(dayMs)); }
     return null;
 }
 

@@ -336,3 +336,47 @@ test('splitStale: fine until the next close is 20.5 h old, then old at every hou
     expect(splitStale(eve, t('2026-12-25T16:00:00Z'))).toBe(true);   // 11 am ET: the 09:00 run never came
     expect(splitStale({ asOf: '2026-12-22', main: 71.1 }, t('2026-12-24T17:40:00Z'))).toBe(true); // half day, 12:40 pm ET: Old before the 12:50 trade
 });
+
+// money-dashboard-3 (27 Dec 2026): the Factors row and the Regime pills had no row.
+// Producer shapes: lib/factors.js build() → { asOf: bench.asOf, factors: [{ asOf }], _meta }; lib/jevPills.js
+// assemblePills() → { enabled, asOf: <build ISO>, pills, _meta: { dataAsOf: { spy, breadth, vol, fg, fred, credit } } }.
+describe('served:factors + served:jev-pills', () => {
+    const now = t('2026-12-23T04:00:00Z');                 // Tue 22 Dec 23:00 ET: the 22 Dec close is 7 h old (grace 6)
+    const factors = (asOf, extra = {}) => ({
+        asOf, bench: 'SPY', basis: 'price', windows: ['1M'],
+        factors: ['VLUE', 'MTUM'].map((ticker) => ({ ticker, asOf, stale: false, windows: {} })),
+        _meta: { source: 'SPY:cnbc+cnbcw · VLUE:cnbc+cnbcw', hasErrors: false, stale: false, fallback: false, ...extra },
+    });
+    const pills = (d) => ({
+        enabled: true, mode: 'rules', asOf: '2026-12-23T02:55:00.000Z', pills: { regime: { verdict: 'bull' } },
+        _meta: { jev: 'rules', dataAsOf: { spy: d, breadth: d, vol: d, fg: d, fred: '2026-12-01', credit: '2026-12-18' } },
+    });
+    const red = (name, p) => isRed(servedCopyItem(name, p, now));
+
+    test('both are graded by /api/freshness', () => {
+        expect(SERVED_ROUTES).toEqual(expect.arrayContaining(['factors', 'jev-pills']));
+    });
+    test('fresh: today\'s close served → green (monthly FRED dates do not age the pills)', () => {
+        expect(red('factors', factors('2026-12-22'))).toBe(false);
+        expect(red('jev-pills', pills('2026-12-22'))).toBe(false);
+    });
+    test('stale: a day behind the due close → red, for any one factor or pill input', () => {
+        expect(red('factors', factors('2026-12-21'))).toBe(true);
+        const one = factors('2026-12-22'); one.factors[1].asOf = '2026-12-21';
+        expect(red('factors', one)).toBe(true);
+        expect(red('jev-pills', pills('2026-12-21'))).toBe(true);
+        const p = pills('2026-12-22'); p._meta.dataAsOf.breadth = '2026-12-21';
+        expect(red('jev-pills', p)).toBe(true);
+    });
+    test('missing: nothing served → red; a saved copy is as old as its save', () => {
+        expect(red('factors', null)).toBe(true);
+        expect(red('factors', { ...factors(null), factors: [], _meta: { source: 'Unavailable', hasErrors: true } })).toBe(true);
+        expect(red('jev-pills', { enabled: true, mode: 'rules', pills: null, _meta: { jev: 'error: no data', source: 'Unavailable', hasErrors: true } })).toBe(true);
+        expect(red('jev-pills', { ...pills('2026-12-22'), _meta: { ...pills('2026-12-22')._meta, lastGoodAt: '2026-12-22T14:00:00.000Z' } })).toBe(true);
+    });
+    test('weekend + Christmas: Fri 24 Dec half day still green on Sun 27 Dec', () => {
+        const sun = t('2026-12-27T16:00:00Z');
+        expect(isRed(servedCopyItem('factors', factors('2026-12-24'), sun))).toBe(false);
+        expect(isRed(servedCopyItem('jev-pills', pills('2026-12-24'), sun))).toBe(false);
+    });
+});
