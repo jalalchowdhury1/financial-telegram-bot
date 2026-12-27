@@ -266,3 +266,23 @@ def test_a_failed_replay_stops_set_before_anything_is_saved(tmp_path, monkeypatc
     with pytest.raises(SystemExit, match="main replay failed.*nothing saved"):
         runpy.run_path(split.__file__, run_name="__main__")
     assert json.loads(path.read_text()) == c and calls == ["/usr/bin/python3"]
+
+
+def test_topup_telegram_fallback_reads_the_chat_from_env(curves, tmp_path, monkeypatch):
+    """money-bot-4: FAKE ids; the old Telegram path (doorbell down) sends to .env's TELEGRAM_CHAT_ID, nothing hard-coded."""
+    import datetime, types, urllib.parse
+    (tmp_path / "scripts").mkdir(); (tmp_path / ".env").write_text("TELEGRAM_TOKEN=t\nTELEGRAM_CHAT_ID=111\n")
+    monkeypatch.setattr(split, "__file__", str(tmp_path / "scripts" / "split.py"))
+    monkeypatch.setitem(sys.modules, "now_ring", types.SimpleNamespace(rang=lambda *a, **k: False))
+    class Ten(datetime.datetime):
+        @classmethod
+        def now(cls, tz=None): return datetime.datetime(2026, 11, 18, 10, 0)
+    monkeypatch.setattr(split, "datetime", types.SimpleNamespace(date=types.SimpleNamespace(today=lambda: datetime.date(2026, 11, 18), fromisoformat=datetime.date.fromisoformat), timedelta=datetime.timedelta, datetime=Ten))
+    sent = []
+    monkeypatch.setattr(split.subprocess, "run", lambda args, **k: sent.append(args) or types.SimpleNamespace(returncode=0, stdout='{"ok":true}'))
+    monkeypatch.setattr(split, "CFG", str(tmp_path / "anchor.json"))
+    json.dump({}, open(tmp_path / "anchor.json", "w"))
+    monkeypatch.delenv("RUBBER_BAND_ALERT_CHAT", raising=False)
+    split.remind({"main": 80.0, "target": 70, "other": "Opposite 3"}, {**cfg(), "topup": {"next": "2026-11-18", "every": 91}})
+    body = dict(urllib.parse.parse_qsl(sent[0][sent[0].index("--data-binary") + 1]))
+    assert body["chat_id"] == "111"

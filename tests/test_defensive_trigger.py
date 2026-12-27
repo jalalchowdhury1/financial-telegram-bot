@@ -393,3 +393,14 @@ def test_get_taps_sends_the_key_in_a_header_not_the_url(monkeypatch):
     monkeypatch.setattr(dt.urllib.request, "urlopen", fake_urlopen)
     assert dt.get_taps() == {"kind": "done"}
     assert seen == {"url": "https://hub.test/api/defensive", "key": "FAKE-KEY"}
+
+
+def test_chat_comes_from_the_environment_or_the_repo_env_never_the_code(tmp_path, monkeypatch):
+    """money-bot-4: the chat id is not written in this public repo; launchd's env var, else .env."""
+    (tmp_path / ".env").write_text("TELEGRAM_TOKEN=t\nTELEGRAM_CHAT_ID=111\n")      # FAKE id
+    monkeypatch.setattr(dt, "REPO", str(tmp_path))
+    monkeypatch.delenv("RUBBER_BAND_ALERT_CHAT", raising=False)
+    assert dt._chat() == "111"
+    monkeypatch.setenv("RUBBER_BAND_ALERT_CHAT", "222")
+    assert dt._chat() == "222"
+    assert not hasattr(dt, "FALLBACK_CHAT")

@@ -86,8 +86,9 @@ def remind(snap, cfg):
         if not now_ring.rang(f"split:topup:{cfg['topup']['next']}", "split", message=text, tone="amber", ttl_h=72):
             env = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), ".env")
             tok = next(l.split("=", 1)[1].strip().strip("\"'") for l in open(env) if l.startswith("TELEGRAM_TOKEN="))
+            chat = os.environ.get("RUBBER_BAND_ALERT_CHAT") or next(l.split("=", 1)[1].strip().strip("\"'") for l in open(env) if l.startswith("TELEGRAM_CHAT_ID="))
             import urllib.parse
-            body = urllib.parse.urlencode({"chat_id": "7956935476", "parse_mode": "HTML", "text": text})
+            body = urllib.parse.urlencode({"chat_id": chat, "parse_mode": "HTML", "text": text})
             r = subprocess.run([os.path.expanduser("~/.local/bin/tgpost"), "split", tok, "sendMessage", "-X", "POST", "--data-binary", body],
                                capture_output=True, text=True, timeout=40)
             if r.returncode or '"ok":false' in r.stdout: raise SystemExit(f"top-up reminder not sent: {r.stdout[:120]}")

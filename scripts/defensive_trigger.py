@@ -48,7 +48,6 @@ import tranche_state as tranche                      # noqa: E402 — the Tranch
 
 STATE_DIR = os.path.expanduser(os.environ.get("RUBBER_BAND_STATE_DIR", "~/.config/rubber-band"))
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-FALLBACK_CHAT = "7956935476"                         # 📡 alerts thread, never the family group
 FIRE_AFTER = {"slow": 1, "rip": 1, "machines": 5}    # consecutive red CLOSES per dial
 REENTRY_CLOSES = 10
 REENTRY_EDGE_PCT = 0.2                               # slow dial's excess must be above this on every green close
@@ -105,7 +104,8 @@ def _token():
 
 
 def _chat():
-    return str(os.environ.get("RUBBER_BAND_ALERT_CHAT") or FALLBACK_CHAT)
+    """📡 alerts thread, never the family group: launchd's RUBBER_BAND_ALERT_CHAT, else the repo .env's (never in code: public repo)."""
+    return str(_env_value("RUBBER_BAND_ALERT_CHAT") or _env_value("TELEGRAM_CHAT_ID") or "")
 
 
 def send_telegram(text, buttons=None, silent=False):
