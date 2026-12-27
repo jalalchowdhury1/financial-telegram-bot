@@ -61,6 +61,9 @@ export default function SpyChart({ chartHistory, recessions = [], current = null
     const tapped = useRef(false);
     const peChart = useChart('peRatio', lenses?.peNow);
     const v2 = !!lenses;
+    // /v2: grey hairlines, price the one lit line (his 22 Nov rule; his pick 27 Dec). The classic page keeps its colours.
+    const ink = v2 ? { ma50: 'rgba(255,255,255,0.6)', ma200: 'rgba(255,255,255,0.3)', ma50Key: 'rgba(255,255,255,0.75)', ma200Key: 'rgba(255,255,255,0.45)', rec: 'rgba(255,255,255,0.05)', recKey: 'rgba(255,255,255,0.3)', golden: 'rgba(255,255,255,0.75)', death: 'rgba(255,255,255,0.75)' }
+        : { ma50: '#4ade80', ma200: '#fb923c', ma50Key: '#4ade80', ma200Key: '#fb923c', rec: 'rgba(239,68,68,0.08)', recKey: 'rgba(239,68,68,0.4)', golden: '#4ade80', death: '#ef4444' };
     useEffect(() => { const v = readChoice(STORE_KEY); if (v) setTimeframe(v); }, []);
     useEffect(() => {
         if (!v2) return undefined;
@@ -324,20 +327,20 @@ export default function SpyChart({ chartHistory, recessions = [], current = null
                             const x1 = Math.max(dateToX(rec.start), padL);
                             const x2 = Math.min(dateToX(rec.end), w - padR);
                             if (x2 <= x1) return null;
-                            return <rect key={`rec-${i}`} x={x1} y={padT} width={x2 - x1} height={h - padT - padB} fill="rgba(239,68,68,0.08)" rx="2" />;
+                            return <rect key={`rec-${i}`} x={x1} y={padT} width={x2 - x1} height={h - padT - padB} fill={ink.rec} rx="2" />;
                         })}
                         {/* Price area fill */}
                         <polygon points={priceLine + ` ${w - padR},${h - padB} ${padL},${h - padB}`} fill="url(#spyGrad2)" />
                         {/* 200d MA */}
-                        <polyline points={ma200Line} fill="none" stroke="#fb923c" strokeWidth="1.3" strokeLinejoin="round" opacity="0.7" />
+                        <polyline points={ma200Line} fill="none" stroke={ink.ma200} strokeWidth="1.3" strokeLinejoin="round" opacity="0.7" />
                         {/* 50d MA */}
-                        <polyline points={ma50Line} fill="none" stroke="#4ade80" strokeWidth="1.2" strokeLinejoin="round" opacity="0.7" />
+                        <polyline points={ma50Line} fill="none" stroke={ink.ma50} strokeWidth="1.2" strokeLinejoin="round" opacity="0.7" />
                         {/* Price line */}
                         <polyline points={priceLine} fill="none" stroke="#38bdf8" strokeWidth="1.8" strokeLinejoin="round" />
                         {/* Cross marker */}
                         {lastCross && (
                             <circle cx={toX(lastCross.idx)} cy={toY(data[lastCross.idx].price)} r="3.5"
-                                fill={lastCross.type === 'golden' ? '#4ade80' : '#ef4444'} stroke="#0a0e17" strokeWidth="1.5" />
+                                fill={lastCross.type === 'golden' ? ink.golden : ink.death} stroke="#0a0e17" strokeWidth="1.5" />
                         )}
                         {hi != null && (
                             <g className="chart-cursor" pointerEvents="none">
@@ -352,9 +355,9 @@ export default function SpyChart({ chartHistory, recessions = [], current = null
             {/* Legend */}
             <div style={{ display: 'flex', justifyContent: 'center', gap: '14px', marginTop: '6px', flexWrap: 'wrap' }}>
                 <span style={{ fontSize: '0.6rem', color: '#38bdf8', fontWeight: 600 }}>━ Price</span>
-                <span style={{ fontSize: '0.6rem', color: '#4ade80', fontWeight: 600 }}>━ 50d MA</span>
-                <span style={{ fontSize: '0.6rem', color: '#fb923c', fontWeight: 600 }}>━ 200d MA</span>
-                <span style={{ fontSize: '0.6rem', color: 'rgba(239,68,68,0.4)', fontWeight: 600 }}>█ Recessions</span>
+                <span style={{ fontSize: '0.6rem', color: ink.ma50Key, fontWeight: 600 }}>━ 50d MA</span>
+                <span style={{ fontSize: '0.6rem', color: ink.ma200Key, fontWeight: 600 }}>━ 200d MA</span>
+                <span style={{ fontSize: '0.6rem', color: ink.recKey, fontWeight: 600 }}>█ Recessions</span>
             </div>
             {isIndex && (
                 <div className="chart-note" style={{ fontSize: '0.58rem', color: 'var(--text-muted)', textAlign: 'center', marginTop: '4px' }}>
