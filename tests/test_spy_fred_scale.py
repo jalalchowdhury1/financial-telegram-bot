@@ -36,7 +36,7 @@ def test_fred_index_rows_never_take_the_spy_spot(monkeypatch):
     monkeypatch.setattr(f, '_fetch_yfinance', lambda *a, **k: None)
     monkeypatch.setattr(f, '_fetch_polygon_aggs', lambda *a, **k: None)
     monkeypatch.setattr(f, '_nasdaq_rows', lambda *a, **k: [])
-    monkeypatch.setattr(f, '_sheet_return_3y', lambda *a, **k: None)
+    monkeypatch.setattr(f, '_sheet_return_3y', lambda *a, **k: (None, None))
     monkeypatch.setattr(f.requests, 'get', fake_get)
     monkeypatch.setattr(f, '_fetch_finnhub_quote', lambda *a, **k: {
         'current': 680.0, 'dailyChange': {'value': 2.0, 'pct': 0.3}, 'lastDate': '2026-11-02'})

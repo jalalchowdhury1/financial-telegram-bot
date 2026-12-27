@@ -9,14 +9,16 @@ import requests
 from typing import Dict, Optional
 
 
-def report_marker(success: bool, sections: int = 0, errors: int = 0, reason: str = "") -> str:
+def report_marker(success: bool, sections: int = 0, errors: int = 0, reason: str = "", backup: str = "") -> str:
     """A single stable, greppable line so CloudWatch/CI can detect a real delivery.
 
     Emitted by BOTH the Lambda (handle_eventbridge) and the runner (bot/main.py) only
     after Telegram has actually accepted the message. The health-check looks for these.
+    `backup` (e.g. spy-sheet) = a section ran on its last-resort source; it goes last so the
+    fleet's `sections=(\d+) errors=(\d+)` read is unchanged.
     """
     if success:
-        return f"REPORT_DELIVERED ok=true sections={sections} errors={errors}"
+        return f"REPORT_DELIVERED ok=true sections={sections} errors={errors}" + (f" backup={backup}" if backup else "")
     return f"REPORT_FAILED ok=false reason={reason or 'unknown'} sections={sections}"
 
 

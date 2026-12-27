@@ -30,7 +30,7 @@ def _yf_metric(prices, last='2026-10-09'):
 def _isolate(monkeypatch):
     monkeypatch.setattr(f, '_fetch_polygon_aggs', lambda *a, **k: None)
     monkeypatch.setattr(f, '_nasdaq_rows', lambda *a, **k: [])
-    monkeypatch.setattr(f, '_sheet_return_3y', lambda *a, **k: None)
+    monkeypatch.setattr(f, '_sheet_return_3y', lambda *a, **k: (None, None))
 
 
 @pytest.mark.parametrize('where', ['middle', 'last'])

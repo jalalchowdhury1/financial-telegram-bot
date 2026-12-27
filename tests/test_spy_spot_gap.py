@@ -17,7 +17,7 @@ def _yf_metric(prices, last):
 def _isolate(monkeypatch):
     monkeypatch.setattr(f, '_fetch_polygon_aggs', lambda *a, **k: None)
     monkeypatch.setattr(f, '_nasdaq_rows', lambda *a, **k: [])
-    monkeypatch.setattr(f, '_sheet_return_3y', lambda *a, **k: None)
+    monkeypatch.setattr(f, '_sheet_return_3y', lambda *a, **k: (None, None))
 
 
 def _run(monkeypatch, last_bar, spot_date):

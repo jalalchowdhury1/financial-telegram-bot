@@ -37,7 +37,7 @@ def test_pct_cell_parses_sheet_formats():
 def test_sheet_fallback_reads_the_indicator_row(monkeypatch):
     csv_text = 'Current SPY,771.35\nPrice from Three Years Ago,426.05\nThree-Year Return,81.05%\n'
     monkeypatch.setattr(f, '_get_sheet_csv', lambda url, **kw: csv_text)
-    assert f._sheet_return_3y() == 81.05
+    assert f._sheet_return_3y() == (81.05, 'SPY sheet')
 
 
 def test_sheet_fallback_uses_the_daily_move_row_when_indicators_lack_it(monkeypatch):
@@ -46,14 +46,14 @@ def test_sheet_fallback_uses_the_daily_move_row_when_indicators_lack_it(monkeypa
     def fake(url, **kw):
         return 'Current SPY,771.35\n' if url == f.URLS['SPY_INDICATORS'] else daily
     monkeypatch.setattr(f, '_get_sheet_csv', fake)
-    assert f._sheet_return_3y() == 81.19
+    assert f._sheet_return_3y() == (81.19, 'S&P 500 index')
 
 
 def test_sheet_fallback_is_none_when_both_sheets_fail(monkeypatch):
     def boom(url, **kw):
         raise TimeoutError('sheet stalled')
     monkeypatch.setattr(f, '_get_sheet_csv', boom)
-    assert f._sheet_return_3y() is None
+    assert f._sheet_return_3y() == (None, None)
 
 
 def test_sheet_layer_prefers_the_same_date_3y_then_parses_a_percent_cell(monkeypatch):
@@ -119,7 +119,7 @@ def test_rsi_counts_todays_spot_when_polygon_bars_end_yesterday(monkeypatch):
     monkeypatch.setattr(f, '_fetch_finnhub_quote', lambda *a, **k: {
         'current': 720.0, 'dailyChange': {'value': 3.0, 'pct': 0.4}, 'lastDate': '2026-10-09'})
     monkeypatch.setattr(f, '_nasdaq_rows', lambda *a, **k: [])
-    monkeypatch.setattr(f, '_sheet_return_3y', lambda: None)
+    monkeypatch.setattr(f, '_sheet_return_3y', lambda: (None, None))
     out = f.fetch_spy_with_fallback(polygon_api_key='k', finnhub_api_key='k')
     want = f.calculate_rsi(pd.Series([p['price'] for p in poly] + [720.0]), period=9)
     assert out['rsi'] == want

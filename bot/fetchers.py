@@ -823,24 +823,26 @@ def _daily_move_3y(tries: int = 1, timeout: int = 5) -> Optional[float]:
         return None
 
 
-def _sheet_return_3y() -> Optional[float]:
-    """A Google Sheet's own 3-year return, for when the price history is too short.
+def _sheet_return_3y() -> tuple:
+    """A Google Sheet's own 3-year return, for when the price history is too short: (value, from).
     SPY_DAILY_MOVE first: it counts from the same date 3 years back, the owner's pick
     (2026-10-09); SPY_INDICATORS uses the same rule since 2026-10-10 (formula in AGENTS.md).
-    One quick try per sheet (inside API Gateway's 30 s budget); None if both fail."""
+    SPY_DAILY_MOVE B11 is the S&P 500 INDEX's 3Y, not SPY's: `from` says which, so the brief
+    never prints it under SPY's name (27 Dec 2026).
+    One quick try per sheet (inside API Gateway's 30 s budget); (None, None) if both fail."""
     v = _daily_move_3y()
     if v is not None:
-        return v
+        return v, 'S&P 500 index'
     try:
         for line in _get_sheet_csv(URLS['SPY_INDICATORS'], tries=1, timeout=5).strip().split('\n'):
             parts = line.split(',')
             if len(parts) >= 2 and parts[0].strip() == 'Three-Year Return':
                 val = _pct_cell(parts[1])
                 if val is not None:
-                    return val
+                    return val, 'SPY sheet'
     except Exception as e:  # noqa: BLE001
         print(f'[SPY] sheet 3y return (indicators) failed: {e}')
-    return None
+    return None, None
 
 
 def fetch_spy_with_fallback(fred_api_key: Optional[str] = None,
@@ -862,6 +864,7 @@ def fetch_spy_with_fallback(fred_api_key: Optional[str] = None,
     indicators = None
     rows: List[Dict] = []
     data_source = 'unknown'
+    return3y_from = None  # 'bars' | 'SPY sheet' | 'S&P 500 index': where the 3Y came from
 
     # Layer 0: yfinance — full history, highest priority
     try:
@@ -912,8 +915,10 @@ def fetch_spy_with_fallback(fred_api_key: Optional[str] = None,
                 if all(k in parsed for k in required):
                     # same-date rule (daily-move sheet) first, the indicators' own value second
                     return3y_val = _daily_move_3y(tries=2, timeout=10)
+                    return3y_from = 'S&P 500 index'
                     if return3y_val is None:
                         return3y_val = parsed.get('Three-Year Return')
+                        return3y_from = 'SPY sheet'
                     indicators = {
                         'ma200': parsed['200d MA SPY'],
                         'rsi': parsed['9d RSI SPY'],
@@ -1037,8 +1042,9 @@ def fetch_spy_with_fallback(fred_api_key: Optional[str] = None,
         return3y = _return_3y_from_rows(rows, current, as_of)
         if return3y is None:  # Polygon free = ~2y of bars: take the 3Y base from Nasdaq's
             return3y = _return_3y_from_rows(_nasdaq_rows('SPY'), current, as_of)
+        return3y_from = 'S&P 500 index' if data_source.startswith('FRED') else 'bars'
         if return3y is None:
-            return3y = _sheet_return_3y()
+            return3y, return3y_from = _sheet_return_3y()
 
         ma200_arr = closes.rolling(200).mean()
         ma50_arr = closes.rolling(50).mean()
@@ -1058,7 +1064,8 @@ def fetch_spy_with_fallback(fred_api_key: Optional[str] = None,
         'rsi': rsi,
         'return3y': return3y,
         'chartHistory': chart_history,
-        '_meta': {'source': data_source, 'hasErrors': False, 'messages': [f'Loaded from {data_source}']},
+        '_meta': {'source': data_source, 'hasErrors': False, 'messages': [f'Loaded from {data_source}'],
+                  'return3yFrom': return3y_from if return3y is not None else None},
     }
 
 

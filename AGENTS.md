@@ -204,6 +204,11 @@ never invent a price. Test: `tests/test_spy_nan_bars.py`.
 Whichever wins, the result is normalized to the `/api/spy` shape and **chart history +
 MA50/MA200 are computed from FRED `SP500`** when only pre-computed indicators are available.
 Finnhub spot overrides the latest price (gotcha #3). `_meta.source` records the winning tier.
+**The brief (27 Dec 2026):** `handle_eventbridge` passes `POLYGON_API_KEY` + `FINNHUB_API_KEY` like the HTTP path
+(without them it ran on the sheet 9 of 11 mornings, 17-27 Dec). `_meta.return3yFrom` says where the 3Y came from
+(`bars` / `SPY sheet` / `S&P 500 index`): the brief prints an index 3Y as "S&P 500 index 3Y", never "3Y Return". A
+sheet (or FRED) tier adds "· sheet backup" ("· S&P 500 index, not SPY") to each SPY line and `backup=spy-sheet`
+(`spy-fred`) to the `REPORT_DELIVERED` marker; `report_delivered_today` then warns.
 
 ### Main / Shartino split tile (14 Nov 2026)
 
@@ -2339,6 +2344,7 @@ severity. It is **never-throw** — a broken probe becomes a finding, not a cras
   `REPORT_FAILED`, or no marker with no GHA run → `critical` + `remediation:
   auto:redispatch_daily_report`; CloudWatch unreadable with no corroboration → `warn`
   ("could not confirm"), never a false critical.
+  A Lambda marker ending `backup=spy-sheet` / `backup=spy-fred` (the brief's SPY came from its last resort) is `warn`.
   **A GHA success alone is NOT `ok`.** There are two senders — the Lambda (primary,
   EventBridge ~08:15 UTC) and the runner (backstop, ~09:45 UTC). CloudWatch readable + no
   Lambda marker + GHA success → **`warn`: "delivered by BACKSTOP only"**, because the report

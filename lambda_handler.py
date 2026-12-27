@@ -149,6 +149,7 @@ def handle_eventbridge(env_vars: Dict[str, str], run_time: str) -> Dict[str, Any
 
     report_sections: list = []
     errors: list = []
+    backup = ''  # names a last-resort SPY tier in the REPORT_DELIVERED marker (health check warns)
 
     # 1. Google Sheets custom indicators
     logger.info('Step 1/2 – Fetching Google Sheet indicators...')
@@ -167,7 +168,11 @@ def handle_eventbridge(env_vars: Dict[str, str], run_time: str) -> Dict[str, Any
     # 2. SPY snapshot
     logger.info('Step 2/2 – Fetching SPY data...')
     try:
-        spy = fetch_spy_with_fallback(fred_api_key=fred_api_key)
+        # Same keys as the HTTP path: without them the brief skipped Polygon + Finnhub and ran on
+        # the sheet backup 9 of 11 mornings (17-27 Dec 2026).
+        spy = fetch_spy_with_fallback(fred_api_key=fred_api_key,
+                                      polygon_api_key=os.environ.get('POLYGON_API_KEY', '') or None,
+                                      finnhub_api_key=os.environ.get('FINNHUB_API_KEY', '') or None)
         # Guard: if the fetch errored or returned no usable price, don't render a
         # misleading all-zero snapshot — record the error and skip the section.
         if spy.get('error') or not spy.get('current'):
@@ -187,11 +192,16 @@ def handle_eventbridge(env_vars: Dict[str, str], run_time: str) -> Dict[str, Any
 
         # 3Y return is genuinely optional — show n/a rather than a fake +0.0%.
         ret3y_str = f'{ret3y:+.1f}%' if isinstance(ret3y, (int, float)) else 'n/a'
+        # A last-resort number says so on its own line; the S&P 500 index never wears SPY's name.
+        backup = 'spy-sheet' if source.startswith('Google Sheet') else 'spy-fred' if source.startswith('FRED') else ''
+        tag = {'spy-sheet': ' · sheet backup', 'spy-fred': ' · S&P 500 index, not SPY'}.get(backup, '')
+        index_3y = (spy.get('_meta') or {}).get('return3yFrom') == 'S&P 500 index'
+        three = f'S&P 500 index 3Y : {ret3y_str}' if index_3y else f'3Y Return : {ret3y_str}'
         spy_text = (
             f'📈 *SPY Snapshot* _({source})_\n'
-            f'Price : ${price:,.2f} ({chg_str})\n'
-            f'vs MA200 : {ma200_pct:+.2f}% | 52W High : {high52_pct:+.2f}%\n'
-            f'RSI(9) : {rsi:.1f} | 3Y Return : {ret3y_str}'
+            f'Price : ${price:,.2f} ({chg_str}){tag}\n'
+            f'vs MA200 : {ma200_pct:+.2f}% | 52W High : {high52_pct:+.2f}%{tag}\n'
+            f'RSI(9) : {rsi:.1f}{tag} | {three}'
         )
         report_sections.append(spy_text)
         logger.info(f'✓ SPY fetched via {source}.')
@@ -232,7 +242,7 @@ def handle_eventbridge(env_vars: Dict[str, str], run_time: str) -> Dict[str, Any
     if success:
         summary = f'Report sent at {run_time}. Sections: {len(report_sections)}. Errors: {len(errors)}.'
         logger.info(f'✓ {summary}')
-        logger.info(report_marker(True, sections=len(report_sections), errors=len(errors)))
+        logger.info(report_marker(True, sections=len(report_sections), errors=len(errors), backup=backup))
         return {'statusCode': 200, 'body': json.dumps(summary)}
     else:
         msg = 'Report assembled but Telegram delivery failed.'

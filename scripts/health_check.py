@@ -408,6 +408,12 @@ def check_report_delivered(evidence):
             return _finding(fid, "warn", "Daily report went out with a section missing",
                             detail=f"Newest Lambda marker: {delivered[-1].strip()} (a fetch failed; see CloudWatch).",
                             remediation="manual", evidence={"markers": markers})
+        backup = re.search(r"backup=(\S+)", delivered[-1])
+        if backup:
+            return _finding(fid, "warn", "Daily report went out on a last-resort backup",
+                            detail=f"Newest Lambda marker: {delivered[-1].strip()} (SPY came from {backup.group(1)}: "
+                                   "yfinance, Polygon and Nasdaq all failed; see CloudWatch).",
+                            remediation="manual", evidence={"markers": markers})
         return _finding(fid, "ok", "Daily report delivered today",
                         evidence={"markers": markers})
     if any("REPORT_FAILED" in m for m in markers):

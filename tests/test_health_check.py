@@ -796,3 +796,11 @@ def test_check_vol_curve_every_fallback_is_warn():
         assert f["severity"] == "warn", needle
         assert needle in f["title"], (needle, f["title"])
     assert hc.check_vol_curve({"tickers": [{"ticker": "SPY"}]})["severity"] == "warn"  # old payload, no regime
+
+
+def test_check_report_delivered_on_the_last_resort_spy_sheet_warns():
+    """money-bot-1: 9 of 11 briefs ran on the sheet backup while this read ok."""
+    ev = {"cloudwatch_readable": True, "markers": ["REPORT_DELIVERED ok=true sections=2 errors=0 backup=spy-sheet"], "gha_success_today": False}
+    f = hc.check_report_delivered(ev)
+    assert f["severity"] == "warn"
+    assert "backup" in f["title"]

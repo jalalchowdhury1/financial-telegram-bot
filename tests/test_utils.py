@@ -62,3 +62,7 @@ def test_digest_key_goes_in_a_header_never_the_url(mock_post, monkeypatch, capsy
     mock_post.side_effect = ConnectionError('Max retries exceeded with url: /api/digest?k=fake-digest-key')
     assert digest_post('report', 'hi') is False
     assert 'fake-digest-key' not in capsys.readouterr().out
+
+
+def test_report_marker_names_a_last_resort_backup():
+    assert report_marker(True, sections=2, errors=0, backup="spy-sheet") == "REPORT_DELIVERED ok=true sections=2 errors=0 backup=spy-sheet"
