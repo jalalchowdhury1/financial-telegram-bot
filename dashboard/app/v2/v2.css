@@ -169,9 +169,8 @@ body:has(.v2) { background: #0b0c0e; }
 .v2-today {
   display: flex; align-items: center; gap: 8px; min-height: 18px; padding: 22px 0 8px; margin-bottom: -22px;
   white-space: nowrap; overflow-x: auto; scrollbar-width: none; font: 500 13px var(--sans); color: var(--ink-2);
-}   /* one line: the last part ends in … when it does not fit (its tap opens the card that says it whole) */
+}   /* a long line scrolls sideways, never cut: the date at its end is the point */
 .v2-today button { flex: none; padding: 8px 0; margin: -8px 0; border: 0; background: none; font: inherit; color: inherit; cursor: pointer; }   /* a 33 px tap strip; the line's 8 px bottom padding (taken back by its margin) keeps the strip unclipped */
-.v2-today > button:last-child { flex: 0 1 auto; min-width: 3em; overflow: hidden; text-overflow: ellipsis; }   /* cut with …, never mid-word bare */
 .v2-today button:hover { color: var(--ink); }
 .v2-today > :is(span, button) + button::before { content: '·'; margin-right: 8px; color: var(--ink-3); }
 .v2-today button i { font-style: normal; color: var(--ink-3); }

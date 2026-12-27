@@ -50,7 +50,3 @@ it('phone tap strips: USD/BDT ranges, the top line and Track record grow see-thr
     expect(css).toMatch(/\.v2-cb-recbtn \{[^}]*border: 4px solid transparent;[^}]*margin: -4px 0;/);
     expect(css).toMatch(/\.v2-taka-tfs button:focus-visible, \.v2-aa-tfs button:focus-visible \{ outline: 1px solid var\(--line-2\); \}/);
 });
-
-it('the top line\'s last part ends in … when it does not fit on a phone, never cut mid-word bare (27 Dec 2026)', () => {
-    expect(css).toMatch(/\.v2-today > button:last-child \{ flex: 0 1 auto; min-width: 3em; overflow: hidden; text-overflow: ellipsis; \}/);
-});
