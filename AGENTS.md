@@ -2420,7 +2420,8 @@ no calmer machines or verdict colour is sent or saved, even beside another dial'
 `scripts/defensive_trigger.py` alerts and hourly reminders carry inline buttons
 [✅ Done — cash parked / cash back in] [⏰ Defer 1h]. Taps are received by health-hub's
 `api/defensive.js` — this bot's Telegram WEBHOOK — so never call getUpdates on this token
-again (it would 409 against the webhook). The nag reads the tap back once an hour through
+again (it would 409 against the webhook). The nag reads the tap back once an hour (only while an alert is pending or
+a Done after a stand-down can still be logged, 27 Dec 2026) through
 `DEFENSIVE_TAP_URL` + `DEFENSIVE_TAP_KEY` in `.env` (pulled by name, launchd never sources
 the file). Done → ack; Defer → no reminder for 1 h, the stale-radar warning still fires.
 A typed "done" in the chat still works (the webhook stores it as a text tap), and so does

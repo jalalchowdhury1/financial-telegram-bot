@@ -408,7 +408,7 @@ def nag_outcome_line(outcome):
 
 
 def nag(st, send=send_telegram, taps=get_taps, now=None, log=print, outcome=None):
-    """Hourly: read taps from KV, remind while something is pending, shout if the radar is stale.
+    """Hourly: read taps from KV (only while one can matter), remind while something is pending, shout if the radar is stale.
     Always ends with ONE `  nag outcome: sent=N failed=N pending=KIND|none` line (the fleet probe reads the
     log tail); every falsy send is logged as `  send FAILED: …`. `outcome` (a dict) is filled for the caller."""
     outcome = outcome if outcome is not None else {}
@@ -430,6 +430,20 @@ def nag(st, send=send_telegram, taps=get_taps, now=None, log=print, outcome=None
     return st, sent
 
 
+def _tap_can_matter(st):
+    """27 Dec: the tap read (a Vercel call + KV) only while a tap could change anything: an alert is pending,
+    or a Done for an alert that stood itself down can still be logged (TAP_AFTER_STAND_DOWN_DAYS). Once a
+    read succeeded after that window (+1 h for clock skew) every tap inside it was read: KV holds one tap
+    and each read deletes it. An unread stray tap is harmless: both branches drop taps older than the alert."""
+    if st.get("pending"):
+        return True
+    h = st.get("history") or []
+    if not (len(h) >= 2 and h[-1]["note"] in ("alarm cleared before action", "green streak broke before re-entry")):
+        return False
+    read = st.get("tap_read_at")
+    return not read or datetime.fromisoformat(read) <= datetime.fromisoformat(h[-1]["t"]) + timedelta(days=TAP_AFTER_STAND_DOWN_DAYS, hours=1)
+
+
 def _nag(st, send, taps, now, log):
     now = now or datetime.now(timezone.utc)
     try:
@@ -439,7 +453,12 @@ def _nag(st, send, taps, now, log):
         now_local = now
     sent = []
 
-    tap = taps()
+    if not _tap_can_matter(st):
+        tap = {}                                 # nothing a tap could change: skip the endpoint read
+    else:
+        tap = taps()
+        if tap is not None:
+            st["tap_read_at"] = now.isoformat()
     if tap is None:
         log("  tap endpoint unavailable — DONE through the concierge still works")
     else:

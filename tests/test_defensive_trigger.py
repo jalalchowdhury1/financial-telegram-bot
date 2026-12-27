@@ -454,3 +454,23 @@ def test_zone_lookup_failure_falls_back_to_eastern(tmp_path, monkeypatch, script
     st, _ = run([snap(closes()[0], slow="red")])
     # 23:00 in Dhaka is 12:00 Eastern: with no zone it is daytime, so the reminder is loud
     assert len(_reminder_call(st, datetime(2027, 1, 20, 17, 0, tzinfo=timezone.utc))) == 2
+
+
+def test_taps_are_read_only_while_a_tap_can_matter():
+    # 27 Dec: 1,645 hourly runs read the tap endpoint (Vercel + KV) with nothing pending
+    reads = []
+    tap_read = lambda: reads.append(1) or {}
+    quiet = lambda *a: True
+    st, _ = dt.nag(dt.fresh_state(), send=quiet, taps=tap_read, now=T0, log=lambda *_: None)
+    assert reads == []                                                   # INVESTED, no history: no read
+    st, _ = run([snap(closes()[0], slow="red")], sent=[])
+    dt.nag(st, send=quiet, taps=tap_read, now=T0 + timedelta(hours=1), log=lambda *_: None)
+    assert len(reads) == 1                                               # pending: read
+    st, _ = run([snap(closes()[0], slow="red"), snap(closes("2026-09-16")[0], slow="amber")], sent=[])
+    stood_down = datetime.fromisoformat(st["history"][-1]["t"])
+    st, _ = dt.nag(st, send=quiet, taps=tap_read, now=stood_down + timedelta(days=2), log=lambda *_: None)
+    assert len(reads) == 2                                               # inside the Done-after-stand-down window: read
+    st, _ = dt.nag(st, send=quiet, taps=tap_read, now=stood_down + timedelta(days=3, hours=2), log=lambda *_: None)
+    assert len(reads) == 3                                               # last read was inside: one read past it
+    st, out = dt.nag(st, send=quiet, taps=tap_read, now=stood_down + timedelta(days=3, hours=3), log=lambda *_: None)
+    assert len(reads) == 3 and out == []                                 # every tap in the window was read: stop
