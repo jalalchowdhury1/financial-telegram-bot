@@ -39,12 +39,23 @@ export function OfflineBanner({ onBack, since }) {
     const back = useRef(onBack);
     back.current = onBack;
     useEffect(() => {
-        setOffline(typeof navigator !== 'undefined' && navigator.onLine === false);
-        const off = () => setOffline(true);
-        const on = () => { setOffline(false); back.current?.(); };
-        window.addEventListener('offline', off);
+        // The browser's "offline" flag can be wrong (a Wi-Fi blip, a VPN, waking from sleep) and its "online" event can be missed
+        // (30 Dec 2026: the bar sat over live numbers). One real request decides; a bar that is up asks again when the tab comes back.
+        let live = true, shown = false;
+        const set = (v) => { shown = v; setOffline(v); };
+        const check = async () => {
+            const ok = await fetch('/favicon.ico', { method: 'HEAD', cache: 'no-store' }).then(() => true, () => false);
+            if (!live) return;
+            if (ok && shown) back.current?.();
+            set(!ok);
+        };
+        const on = () => { set(false); back.current?.(); };
+        const vis = () => { if (!document.hidden && shown) check(); };
+        if (navigator.onLine === false) check();
+        window.addEventListener('offline', check);
         window.addEventListener('online', on);
-        return () => { window.removeEventListener('offline', off); window.removeEventListener('online', on); };
+        document.addEventListener('visibilitychange', vis);
+        return () => { live = false; window.removeEventListener('offline', check); window.removeEventListener('online', on); document.removeEventListener('visibilitychange', vis); };
     }, []);
     if (!offline) return null;
     return (

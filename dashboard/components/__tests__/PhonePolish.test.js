@@ -30,21 +30,38 @@ describe('UpdatedAgo', () => {
 
 describe('OfflineBanner', () => {
     const setOnline = (v) => Object.defineProperty(window.navigator, 'onLine', { configurable: true, get: () => v });
-    afterEach(() => setOnline(true));
-    test('shows while offline, refreshes on reconnect', () => {
-        const onBack = jest.fn();
+    const net = (up) => { global.fetch = jest.fn(() => (up ? Promise.resolve({}) : Promise.reject(new Error('down')))); };
+    afterEach(() => { setOnline(true); delete global.fetch; });
+    test('shows while offline, refreshes on reconnect', async () => {
+        const onBack = jest.fn(); net(false);
         render(<OfflineBanner onBack={onBack} since="10:42" />);
         expect(screen.queryByRole('status')).toBeNull();
         act(() => { setOnline(false); window.dispatchEvent(new Event('offline')); });
-        expect(screen.getByRole('status')).toHaveTextContent('Offline — these numbers are from 10:42');
+        expect(await screen.findByRole('status')).toHaveTextContent('Offline — these numbers are from 10:42');
         act(() => { setOnline(true); window.dispatchEvent(new Event('online')); });
         expect(screen.queryByRole('status')).toBeNull();
         expect(onBack).toHaveBeenCalledTimes(1);
     });
-    test('already offline at open', () => {
-        setOnline(false);
+    test('already offline at open', async () => {
+        setOnline(false); net(false);
         render(<OfflineBanner onBack={() => {}} />);
-        expect(screen.getByRole('status')).toHaveTextContent('from your last visit');
+        expect(await screen.findByRole('status')).toHaveTextContent('from your last visit');
+    });
+    test('the browser says offline but the site answers: no bar', async () => {
+        net(true);
+        render(<OfflineBanner onBack={() => {}} />);
+        await act(async () => { setOnline(false); window.dispatchEvent(new Event('offline')); });
+        expect(global.fetch).toHaveBeenCalledTimes(1);
+        expect(screen.queryByRole('status')).toBeNull();
+    });
+    test('a bar left up clears when the tab comes back and the site answers', async () => {
+        const onBack = jest.fn(); setOnline(false); net(false);
+        render(<OfflineBanner onBack={onBack} />);
+        await screen.findByRole('status');
+        net(true);
+        await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+        expect(screen.queryByRole('status')).toBeNull();
+        expect(onBack).toHaveBeenCalledTimes(1);
     });
 });
 
